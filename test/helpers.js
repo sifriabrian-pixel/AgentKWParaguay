@@ -16,6 +16,7 @@ const config = require('../config/kw-py');
 // que prueba la derivación carga el suyo.
 config.asesores = [];
 config.oficina = { nombre: 'Oficina', whatsapp: '[PENDIENTE]' };
+config.organico = { nombre: 'Orgánicos', whatsapp: '[PENDIENTE]' };
 config.reclutamiento = { nombre: '[PENDIENTE]', whatsapp: '[PENDIENTE]' };
 
 function tmpDbPath() {

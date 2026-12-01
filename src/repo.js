@@ -125,6 +125,14 @@ function findResolvedAd(adId) {
   `).get(T, adId) || null;
 }
 
+// ¿Este número llegó por un anuncio? Mira todos sus registros abiertos: un
+// segundo flujo nace orgánico aunque la conversación haya venido de la pauta.
+function vinoDeAnuncio(waId) {
+  return !!db.get().prepare(`
+    SELECT 1 FROM leads WHERE tenant_id = ? AND wa_id = ? AND source = 'ctwa' AND status <> 'cerrado' LIMIT 1
+  `).get(T, waId);
+}
+
 // ─── Mensajes ────────────────────────────────────────────────────────────────
 
 // Inserta un mensaje entrante. wa_message_id UNIQUE hace de filtro de duplicados:
@@ -261,7 +269,7 @@ function events(leadId) {
 }
 
 module.exports = {
-  getCurrentLead, getLead, createLead, captureInbound, updateLead, markDerived, nextTurn, findResolvedAd,
+  getCurrentLead, getLead, createLead, captureInbound, updateLead, markDerived, nextTurn, findResolvedAd, vinoDeAnuncio,
   insertInbound, pendingInbound, waIdsWithPending, bumpAttempts, history, commitTurn, resetConversation, leadsSinAviso,
   insertOutbound, markOutbound, setDeliveryStatus, markStuckOutbound,
   addEvent, events,

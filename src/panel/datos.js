@@ -42,6 +42,7 @@ function equipo() {
     lista.push({ id, nombre: p.nombre, telefono: tel, activo: p.activa !== false });
   };
   for (const a of config.asesores || []) sumar(a.id, a);
+  sumar('organico', config.organico);
   sumar('reclutamiento', config.reclutamiento);
   return lista;
 }

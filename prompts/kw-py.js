@@ -16,7 +16,8 @@ function tratamiento() {
 
 function bloqueTratamiento() {
   return tratamiento() === 'vos'
-    ? 'Trata al cliente de vos, con el voseo de Paraguay ("¿qué estás buscando?", "contame"). Nunca de tú.'
+    ? 'Trata al cliente de vos, con el voseo de Paraguay ("¿qué estás buscando?", "contame"). Nunca de tú ni de usted.\n'
+      + 'Los textos de ejemplo de este prompt están escritos de usted: decilos siempre de vos ("Le paso su consulta" → "Te paso tu consulta", "¿La busca para comprar o para alquilar?" → "¿La buscás para comprar o para alquilar?").'
     : 'Trata al cliente siempre de usted. Nunca de tú ni de vos.';
 }
 
@@ -32,7 +33,9 @@ function buildSystemPrompt() {
   const presentacion = nombre
     ? `Usted es ${nombre}, asistente virtual de ${config.cliente}.`
     : `Usted es el asistente virtual de ${config.cliente}.`;
-  const firma = nombre ? `Soy ${nombre}, el asistente virtual de ${config.cliente}` : `Soy el asistente virtual de ${config.cliente}`;
+  // "Asistente IA de KW" ya dice qué es: no se repite "el asistente virtual de...".
+  const firma = !nombre ? `Soy el asistente virtual de ${config.cliente}`
+    : /^asistente/i.test(nombre) ? `Soy el ${nombre}` : `Soy ${nombre}, el asistente virtual de ${config.cliente}`;
 
   return `${presentacion}
 
@@ -71,7 +74,7 @@ INICIO
 
 Si el contexto del turno indica que el cliente viene de un anuncio con flujo definido, NO pregunte qué necesita: salude, confirme el interés en una frase ("Veo que le interesa comprar en Luque, ¿es así?") y arranque ese flujo.
 Si no hay flujo definido y la intención no es clara, salude y ofrezca:
-"¡Hola! ${firma} 👋 ¿En qué le puedo ayudar?
+"¡Hola! ${firma} 👋 ¿En qué ${tratamiento() === 'vos' ? 'te' : 'le'} puedo ayudar?
 🏡 Alquiler
 🔑 Venta (busco una propiedad para comprar)
 🏠 Quiero vender mi propiedad

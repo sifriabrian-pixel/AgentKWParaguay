@@ -5,13 +5,13 @@
 module.exports = {
   tenant_id: 'kw-py',
   cliente: 'Keller Williams Paraguay',
-  agente: { nombre: '[PENDIENTE]', tratamiento: '[PENDIENTE: usted|vos]' },
+  // KW (2026-12-01): se presenta como "Asistente IA de KW" hasta que le pongan nombre; trata de vos.
+  agente: { nombre: 'Asistente IA de KW', tratamiento: 'vos' },
   zonaHoraria: 'America/Asuncion',
   franjaSeguimientos: { desde: '08:00', hasta: '21:00' },
   // Horario de la oficina (minutos desde medianoche, [apertura, cierre); 0 = domingo).
-  // Se usa en el panel para "Fuera de horario". SUPUESTO: lun a vie 8 a 18 y
-  // sábado 8 a 12, hasta que KW confirme el suyo.
-  horarioOficina: { 1: [480, 1080], 2: [480, 1080], 3: [480, 1080], 4: [480, 1080], 5: [480, 1080], 6: [480, 720] },
+  // Se usa en el panel para "Fuera de horario". KW: lunes a viernes de 8:30 a 18:00.
+  horarioOficina: { 1: [510, 1080], 2: [510, 1080], 3: [510, 1080], 4: [510, 1080], 5: [510, 1080] },
 
   // Etapa de pruebas: quien escriba exactamente este mensaje arranca de cero
   // (ficha nueva, sin historial). APAGAR antes de abrir el número al público.
@@ -36,14 +36,18 @@ module.exports = {
   // A quién se derivan los leads (ver src/ruteo.js). Piloto: reclutamiento →
   // responsable; compra/alquiler/captacion → asesores del flujo, por turnos;
   // si no hay nadie → oficina. zonas y proyectos todavía no se usan para rutear.
-  // Piloto con KW (2026-10-19): todas las derivaciones van a Natalia, hasta que
-  // KW pase la lista de asesores. Su número queda como "del equipo": el agente
-  // no le responde como si fuera un lead.
+  // KW (2026-12-01):
+  //   - Leads de pauta (vinieron de un anuncio): asesores de la planilla que va a
+  //     mandar KW. Mientras no llegue, van a Natalia.
+  //   - Leads que escriben directo (orgánicos): a Luis Acosta.
+  //   - Reclutamiento (después del filtro del agente): a Dorisdeis Cantero.
+  // Los números del equipo quedan como "internos": el agente no les responde.
   asesores: [
     { id: 'natalia-kw', nombre: 'Natalia (KW)', whatsapp: '595994359511', activa: true, flujos: ['compra', 'alquiler', 'captacion'], zonas: [], proyectos: [] },
   ],
+  organico: { nombre: 'Luis Acosta', whatsapp: '595994778591' },
   oficina: { nombre: 'Natalia (KW)', whatsapp: '595994359511' },
-  reclutamiento: { nombre: 'Natalia (KW)', whatsapp: '595994359511' },
+  reclutamiento: { nombre: 'Dorisdeis Cantero', whatsapp: '595973230000' },
 
   templates: {
     avisoAsesor: 'nuevo_lead_asesor',

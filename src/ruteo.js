@@ -1,9 +1,10 @@
 // Ruteo de leads: a quién se deriva cada lead y qué dice el aviso.
 //
-// Reglas del piloto (gana la primera que encuentre a alguien):
+// Reglas (gana la primera que encuentre a alguien):
 //   1. reclutamiento → responsable de reclutamiento
-//   2. compra / alquiler / captacion → asesores de ese flujo, por turnos
-//   3. fallback → oficina
+//   2. cliente que escribió directo (no vino de un anuncio) → responsable de orgánicos
+//   3. compra / alquiler / captacion (leads de pauta) → asesores de ese flujo, por turnos
+//   4. fallback → oficina
 // Los asesores tienen zonas y proyectos, y las fichas y campañas traen su
 // asesor, pero esas reglas todavía no se aplican.
 const config = require('../config/kw-py');
@@ -28,7 +29,13 @@ function elegirDestino(lead, store) {
   if (lead.flujo === 'reclutamiento') {
     const responsable = fijo('reclutamiento');
     if (responsable) return { persona: responsable, regla: 'reclutamiento' };
-  } else if (lead.flujo) {
+  }
+  const deAnuncio = lead.source === 'ctwa' || (store.vinoDeAnuncio ? store.vinoDeAnuncio(lead.wa_id) : false);
+  if (lead.flujo !== 'reclutamiento' && !deAnuncio) {
+    const organico = fijo('organico');
+    if (organico) return { persona: organico, regla: 'organico' };
+  }
+  if (lead.flujo && lead.flujo !== 'reclutamiento') {
     const grupo = asesoresDe(lead.flujo);
     if (grupo.length) {
       const a = grupo[store.nextTurn(lead.flujo) % grupo.length];
@@ -43,7 +50,7 @@ function elegirDestino(lead, store) {
 // agente no son leads.
 function esNumeroInterno(waId) {
   const n = digitos(waId);
-  const internos = [...(config.asesores || []), config.oficina, config.reclutamiento]
+  const internos = [...(config.asesores || []), config.organico, config.oficina, config.reclutamiento]
     .filter((p) => p && !pendiente(p.whatsapp))
     .map((p) => digitos(p.whatsapp));
   return internos.includes(n);

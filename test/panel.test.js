@@ -98,7 +98,7 @@ test('Leads (kanban) muestra cada lead en su columna; Resumen cuenta derivacione
   const fila = (nombre) => r.split(`data-l="Asesor">${nombre}</td>`)[1].split('</tr>')[0];
   assert.match(fila('Ana Asesora'), /data-l="Derivados">2</);
   assert.match(fila('Beto Asesor'), /data-l="Derivados">1</);
-  assert.match(r, /Valor de Asistente KW/);
+  assert.match(r, /Valor de Asistente IA de KW/);
 });
 
 test('marcas, notas y reasignación se guardan en la base y quedan en la historia', async () => {

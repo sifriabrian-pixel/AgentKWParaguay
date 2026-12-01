@@ -212,3 +212,53 @@ test('un número del equipo que le escribe al agente no es un lead', async () =>
   assert.equal(sent.length, 0);
   assert.equal(h.db.get().prepare('SELECT COUNT(*) n FROM leads').get().n, 0);
 });
+
+// ── KW (2026-12-01): pauta → asesores, orgánico → Luis, reclutamiento → Dorisdeis ──
+const LUIS = { nombre: 'Luis Acosta', whatsapp: '595981000500' };
+const ANUNCIO = { source_id: 'AD9', source_type: 'ad', headline: 'Casas en Luque' };
+
+test('KW: el cliente que escribe directo va al responsable de orgánicos; el de pauta, al asesor', async () => {
+  equipo();
+  config.organico = LUIS;
+  try {
+    const adapter = createTestAdapter();
+    h.fakeClaude(h.toolThenText({ flujo: 'compra', datos: COMPRA }, 'Te paso con un asesor. [HANDOFF_COMPRADOR]'));
+    const organico = avisos(await adapter.handleMessage(msg(lead(), 'quiero comprar una casa')))[0].payload;
+    assert.equal(organico.to, LUIS.whatsapp);
+    assert.equal(organico.regla, 'organico');
+
+    h.fakeClaude(h.toolThenText({ flujo: 'compra', datos: COMPRA }, 'Te paso con un asesor. [HANDOFF_COMPRADOR]'));
+    const wa = lead();
+    const pauta = avisos(await adapter.handleMessage({ ...msg(wa, 'Hola, quiero info'), metadata: { referral: ANUNCIO } }))[0].payload;
+    assert.equal(pauta.to, ANA.whatsapp);
+    assert.equal(pauta.regla, 'flujo');
+  } finally {
+    config.organico = { nombre: 'Orgánicos', whatsapp: '[PENDIENTE]' };
+  }
+});
+
+test('KW: si pide hablar con una persona sin venir de pauta, también va a orgánicos; reclutamiento siempre a su responsable', async () => {
+  equipo();
+  config.organico = LUIS;
+  try {
+    const adapter = createTestAdapter();
+    h.fakeClaude(h.toolThenText({ datos: { nombre: 'Leo', pide_humano: true } }, 'Te paso con una persona del equipo.'));
+    const humano = avisos(await adapter.handleMessage(msg(lead(), 'quiero hablar con alguien')))[0].payload;
+    assert.equal(humano.to, LUIS.whatsapp);
+
+    h.fakeClaude(h.toolThenText({ flujo: 'reclutamiento', datos: { nombre: 'Sol', ciudad: 'Asunción', disponibilidad: 'completa', entrevistaConfirmada: true } }, 'Listo. [AGENDA_ENTREVISTA]'));
+    const rec = avisos(await adapter.handleMessage(msg(lead(), 'quiero ser asesor')))[0].payload;
+    assert.equal(rec.to, RECLUTAMIENTO.whatsapp);
+  } finally {
+    config.organico = { nombre: 'Orgánicos', whatsapp: '[PENDIENTE]' };
+  }
+});
+
+test('KW: el responsable de orgánicos es del equipo: si le escribe al agente, no se le responde', () => {
+  config.organico = LUIS;
+  try {
+    assert.equal(require('../src/ruteo').esNumeroInterno(LUIS.whatsapp), true);
+  } finally {
+    config.organico = { nombre: 'Orgánicos', whatsapp: '[PENDIENTE]' };
+  }
+});
