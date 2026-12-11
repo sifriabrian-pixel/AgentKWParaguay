@@ -31,23 +31,49 @@ module.exports = {
     reclutamiento:{ requeridos: ['ciudad', 'disponibilidad', 'entrevistaConfirmada'], excluye: ['descalificado'], lead_type: 'recruitment', tag: 'AGENDA_ENTREVISTA' },
   },
 
-  campanas: { prefijo: 'KWPY', separador: '|', flujos: { COMPRA: 'compra', ALQUILER: 'alquiler', CAPTACION: 'captacion', RECLUTAMIENTO: 'reclutamiento' } },
+  campanas: {
+    prefijo: 'KWPY', separador: '|', flujos: { COMPRA: 'compra', ALQUILER: 'alquiler', CAPTACION: 'captacion', RECLUTAMIENTO: 'reclutamiento' },
+    // Equipo de un lead de pauta: se busca primero por el nombre de la campaña,
+    // del conjunto o del anuncio (config.equipos.*.palabras). Respaldo manual por
+    // ID de anuncio, para anuncios cuyo nombre no lo dice: { '1202...': 'living' }.
+    equipoPorAnuncio: {},
+  },
 
-  // A quién se derivan los leads (ver src/ruteo.js). Piloto: reclutamiento →
-  // responsable; compra/alquiler/captacion → asesores del flujo, por turnos;
-  // si no hay nadie → oficina. zonas y proyectos todavía no se usan para rutear.
-  // KW (2026-12-01):
-  //   - Leads de pauta (vinieron de un anuncio): asesores de la planilla que va a
-  //     mandar KW. Mientras no llegue, van a Natalia.
-  //   - Leads que escriben directo (orgánicos): a Luis Acosta.
-  //   - Reclutamiento (después del filtro del agente): a Dorisdeis Cantero.
+  // A quién se derivan los leads (ver src/ruteo.js). Planilla "Plantilla de
+  // derivación de leads" de KW (2026-12-11):
+  //   - Pauta Living    → asesores del equipo Living, rotativo simple.
+  //   - Pauta Innovarte → asesores del equipo Innovarte, rotativo simple.
+  //   - Escribe directo, u origen no identificado → Luis Acosta (respaldo).
+  //   - Si no se puede asignar → Luis Acosta.
+  //   - Reclutamiento (después del filtro del agente) → Dorisdeis Cantero.
+  // El orden de cada equipo es el "Turno en la rotación" de la planilla.
   // Los números del equipo quedan como "internos": el agente no les responde.
+  equipos: {
+    living: { nombre: 'Equipo 1 - Living', palabras: ['living'] },
+    innovarte: { nombre: 'Equipo 2 - Innovarte', palabras: ['innovarte'] },
+  },
   asesores: [
-    { id: 'natalia-kw', nombre: 'Natalia (KW)', whatsapp: '595994359511', activa: true, flujos: ['compra', 'alquiler', 'captacion'], zonas: [], proyectos: [] },
+    { id: 'enrique-vega', nombre: 'Enrique Vega', whatsapp: '595991655859', equipo: 'living', activa: true, flujos: ['compra', 'alquiler', 'captacion'] },
+    { id: 'grecia-goncalves', nombre: 'Grecia Goncalves', whatsapp: '595994977555', equipo: 'living', activa: true, flujos: ['compra', 'alquiler', 'captacion'] },
+    { id: 'fiorella-flecha', nombre: 'Fiorella Flecha', whatsapp: '595992801922', equipo: 'living', activa: true, flujos: ['compra', 'alquiler', 'captacion'] },
+    { id: 'mauricio-bogarin', nombre: 'Mauricio Bogarin', whatsapp: '595981424240', equipo: 'innovarte', activa: true, flujos: ['compra', 'alquiler', 'captacion'] },
+    { id: 'carlos-duarte', nombre: 'Carlos Duarte', whatsapp: '595992281037', equipo: 'innovarte', activa: true, flujos: ['compra', 'alquiler', 'captacion'] },
+    { id: 'carlos-maggi', nombre: 'Carlos Maggi', whatsapp: '595982244875', equipo: 'innovarte', activa: true, flujos: ['compra', 'alquiler', 'captacion'] },
+    { id: 'nathali-ketterer', nombre: 'Nathali Ketterer', whatsapp: '595974855333', equipo: 'innovarte', activa: true, flujos: ['compra', 'alquiler', 'captacion'] },
+    { id: 'cynthia-cristaldo', nombre: 'Cynthia Cristaldo', whatsapp: '595993282255', equipo: 'innovarte', activa: true, flujos: ['compra', 'alquiler', 'captacion'] },
+    { id: 'daniela-alba', nombre: 'Daniela Alba', whatsapp: '595994464697', equipo: 'innovarte', activa: true, flujos: ['compra', 'alquiler', 'captacion'] },
+    { id: 'anna-vera', nombre: 'Anna Vera', whatsapp: '595991345763', equipo: 'innovarte', activa: true, flujos: ['compra', 'alquiler', 'captacion'] },
+    { id: 'anahi-farina', nombre: 'Anahi Fariña', whatsapp: '595982108568', equipo: 'innovarte', activa: true, flujos: ['compra', 'alquiler', 'captacion'] },
+    { id: 'vanessa-da-ponte', nombre: 'Vanessa Da Ponte', whatsapp: '595992822545', equipo: 'innovarte', activa: true, flujos: ['compra', 'alquiler', 'captacion'] },
+    { id: 'rosmary-ramirez', nombre: 'Rosmary Ramirez', whatsapp: '595985887070', equipo: 'innovarte', activa: true, flujos: ['compra', 'alquiler', 'captacion'] },
   ],
+  // Cliente que escribe directo (no vino de un anuncio) y origen no identificado.
   organico: { nombre: 'Luis Acosta', whatsapp: '595994778591' },
-  oficina: { nombre: 'Natalia (KW)', whatsapp: '595994359511' },
+  // Si no se puede asignar a nadie del equipo.
+  oficina: { nombre: 'Luis Acosta', whatsapp: '595994778591' },
   reclutamiento: { nombre: 'Dorisdeis Cantero', whatsapp: '595973230000' },
+  // Gente de KW que no recibe leads pero no es cliente (el agente no les responde).
+  internos: [{ nombre: 'Natalia (KW)', whatsapp: '595994359511' }],
 
   templates: {
     avisoAsesor: 'nuevo_lead_asesor',

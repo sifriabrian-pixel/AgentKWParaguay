@@ -1,12 +1,14 @@
 // Ruteo de leads: a quién se deriva cada lead y qué dice el aviso.
 //
-// Reglas (gana la primera que encuentre a alguien):
+// Reglas (planilla de derivación de KW; gana la primera que encuentre a alguien):
 //   1. reclutamiento → responsable de reclutamiento
 //   2. cliente que escribió directo (no vino de un anuncio) → responsable de orgánicos
-//   3. compra / alquiler / captacion (leads de pauta) → asesores de ese flujo, por turnos
-//   4. fallback → oficina
-// Los asesores tienen zonas y proyectos, y las fichas y campañas traen su
-// asesor, pero esas reglas todavía no se aplican.
+//   3. lead de pauta de un equipo (Living, Innovarte) → asesores de ese equipo,
+//      por turnos (rotativo simple)
+//   4. lead de pauta cuyo equipo no se identifica → responsable de orgánicos
+//   5. nadie disponible → oficina
+// El equipo sale del nombre de la campaña, del conjunto o del anuncio
+// (config.equipos.*.palabras) o, si no, de config.campanas.equipoPorAnuncio.
 const config = require('../config/kw-py');
 const catalogo = require('./catalogo');
 const { pendiente } = require('../prompts/kw-py');
@@ -19,8 +21,22 @@ function fijo(rol) {
   return { id: rol, nombre: pendiente(p.nombre) ? rol : p.nombre, whatsapp: digitos(p.whatsapp), rol };
 }
 
-function asesoresDe(flujo) {
-  return (config.asesores || []).filter((a) => a.activa !== false && !pendiente(a.whatsapp) && (a.flujos || []).includes(flujo));
+function asesoresDe(flujo, equipo) {
+  return (config.asesores || []).filter((a) => a.activa !== false && !pendiente(a.whatsapp)
+    && (a.flujos || []).includes(flujo) && (!equipo || a.equipo === equipo));
+}
+
+const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+// Equipo de un lead de pauta, o null si no se puede saber.
+function equipoDe(anuncio) {
+  if (!anuncio) return null;
+  const nombres = norm([anuncio.campaign_name, anuncio.adset_name, anuncio.ad_name].filter(Boolean).join(' '));
+  for (const [id, eq] of Object.entries(config.equipos || {})) {
+    if ((eq.palabras || []).some((p) => nombres.includes(norm(p)))) return id;
+  }
+  const manual = (config.campanas?.equipoPorAnuncio || {})[String(anuncio.ad_id || '')];
+  return manual && (config.equipos || {})[manual] ? manual : null;
 }
 
 // Devuelve { persona, regla } o null si no hay nadie configurado.
@@ -36,10 +52,18 @@ function elegirDestino(lead, store) {
     if (organico) return { persona: organico, regla: 'organico' };
   }
   if (lead.flujo && lead.flujo !== 'reclutamiento') {
-    const grupo = asesoresDe(lead.flujo);
+    const tieneEquipos = Object.keys(config.equipos || {}).length > 0;
+    const anuncio = store.anuncioDe ? store.anuncioDe(lead.wa_id) : lead;
+    const equipo = tieneEquipos ? equipoDe(anuncio || lead) : null;
+    if (tieneEquipos && !equipo) {
+      const respaldo = fijo('organico');
+      if (respaldo) return { persona: respaldo, regla: 'origen_no_identificado' };
+    }
+    const grupo = asesoresDe(lead.flujo, equipo);
     if (grupo.length) {
-      const a = grupo[store.nextTurn(lead.flujo) % grupo.length];
-      return { persona: { id: a.id, nombre: a.nombre, whatsapp: digitos(a.whatsapp), rol: 'asesor' }, regla: 'flujo' };
+      const pool = equipo ? `equipo:${equipo}` : lead.flujo;
+      const a = grupo[store.nextTurn(pool) % grupo.length];
+      return { persona: { id: a.id, nombre: a.nombre, whatsapp: digitos(a.whatsapp), rol: 'asesor', equipo }, regla: equipo ? 'equipo' : 'flujo' };
     }
   }
   const oficina = fijo('oficina');
@@ -50,7 +74,7 @@ function elegirDestino(lead, store) {
 // agente no son leads.
 function esNumeroInterno(waId) {
   const n = digitos(waId);
-  const internos = [...(config.asesores || []), config.organico, config.oficina, config.reclutamiento]
+  const internos = [...(config.asesores || []), ...(config.internos || []), config.organico, config.oficina, config.reclutamiento]
     .filter((p) => p && !pendiente(p.whatsapp))
     .map((p) => digitos(p.whatsapp));
   return internos.includes(n);
@@ -122,4 +146,4 @@ function buildAviso(lead, motivo) {
   return { params, texto };
 }
 
-module.exports = { elegirDestino, esNumeroInterno, buildAviso };
+module.exports = { elegirDestino, esNumeroInterno, buildAviso, equipoDe };

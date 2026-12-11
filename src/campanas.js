@@ -37,15 +37,18 @@ async function fetchAd(adId) {
   };
 }
 
-// Se llama una vez por lead que tiene ad_id y todavía no tiene campaign_status.
+// Se llama en cada turno de un lead con ad_id hasta que la campaña quede
+// resuelta ('ok' o 'parse_failed'). Si faltaba el token o falló la API se
+// vuelve a intentar en el turno siguiente; el evento se registra una sola vez.
 // Nunca lanza: si algo falla, el lead sigue igual y queda campaign_parse_failed.
 // resolveAd(adId) reemplaza la consulta a la Meta Marketing API (tests y QA).
 async function resolveLeadCampaign(lead, { store = repo, resolveAd } = {}) {
-  if (!lead.ad_id || lead.campaign_status) return lead;
+  if (!lead.ad_id || ['ok', 'parse_failed'].includes(lead.campaign_status)) return lead;
 
   let ad = store.findResolvedAd(lead.ad_id);
   if (!ad) {
     if (!resolveAd && !process.env.META_SYSTEM_TOKEN) {
+      if (lead.campaign_status === 'sin_token') return lead;
       store.updateLead(lead.id, { campaign_status: 'sin_token' });
       store.addEvent(lead.id, 'campaign_parse_failed', { ad_id: lead.ad_id, motivo: 'sin_token' });
       return store.getLead(lead.id);
@@ -55,8 +58,10 @@ async function resolveLeadCampaign(lead, { store = repo, resolveAd } = {}) {
       if (!ad) throw new Error('anuncio no encontrado');
     } catch (e) {
       console.error(`[campanas] No se pudo resolver el anuncio ${lead.ad_id}:`, e.message);
-      store.updateLead(lead.id, { campaign_status: 'api_failed' });
-      store.addEvent(lead.id, 'campaign_parse_failed', { ad_id: lead.ad_id, motivo: 'api', error: e.message });
+      if (lead.campaign_status !== 'api_failed') {
+        store.updateLead(lead.id, { campaign_status: 'api_failed' });
+        store.addEvent(lead.id, 'campaign_parse_failed', { ad_id: lead.ad_id, motivo: 'api', error: e.message });
+      }
       return store.getLead(lead.id);
     }
   }

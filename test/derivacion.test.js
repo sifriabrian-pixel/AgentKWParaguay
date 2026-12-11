@@ -217,7 +217,7 @@ test('un número del equipo que le escribe al agente no es un lead', async () =>
 const LUIS = { nombre: 'Luis Acosta', whatsapp: '595981000500' };
 const ANUNCIO = { source_id: 'AD9', source_type: 'ad', headline: 'Casas en Luque' };
 
-test('KW: el cliente que escribe directo va al responsable de orgánicos; el de pauta, al asesor', async () => {
+test('KW: el cliente que escribe directo va a orgánicos; la pauta sin equipo identificado, al respaldo', async () => {
   equipo();
   config.organico = LUIS;
   try {
@@ -230,8 +230,9 @@ test('KW: el cliente que escribe directo va al responsable de orgánicos; el de 
     h.fakeClaude(h.toolThenText({ flujo: 'compra', datos: COMPRA }, 'Te paso con un asesor. [HANDOFF_COMPRADOR]'));
     const wa = lead();
     const pauta = avisos(await adapter.handleMessage({ ...msg(wa, 'Hola, quiero info'), metadata: { referral: ANUNCIO } }))[0].payload;
-    assert.equal(pauta.to, ANA.whatsapp);
-    assert.equal(pauta.regla, 'flujo');
+    // Planilla de KW: pauta sin equipo identificado → respaldo (orgánicos).
+    assert.equal(pauta.to, LUIS.whatsapp);
+    assert.equal(pauta.regla, 'origen_no_identificado');
   } finally {
     config.organico = { nombre: 'Orgánicos', whatsapp: '[PENDIENTE]' };
   }
@@ -260,5 +261,82 @@ test('KW: el responsable de orgánicos es del equipo: si le escribe al agente, n
     assert.equal(require('../src/ruteo').esNumeroInterno(LUIS.whatsapp), true);
   } finally {
     config.organico = { nombre: 'Orgánicos', whatsapp: '[PENDIENTE]' };
+  }
+});
+
+// ── KW (2026-12-11): planilla de equipos Living / Innovarte ──
+const LIVING = [
+  { id: 'enrique', nombre: 'Enrique', whatsapp: '595981000601', equipo: 'living', activa: true, flujos: ['compra', 'alquiler', 'captacion'] },
+  { id: 'grecia', nombre: 'Grecia', whatsapp: '595981000602', equipo: 'living', activa: true, flujos: ['compra', 'alquiler', 'captacion'] },
+];
+const INNOVARTE = [
+  { id: 'mauricio', nombre: 'Mauricio', whatsapp: '595981000701', equipo: 'innovarte', activa: true, flujos: ['compra', 'alquiler', 'captacion'] },
+  { id: 'carlos', nombre: 'Carlos', whatsapp: '595981000702', equipo: 'innovarte', activa: true, flujos: ['compra', 'alquiler', 'captacion'] },
+  { id: 'nathali', nombre: 'Nathali', whatsapp: '595981000703', equipo: 'innovarte', activa: false, flujos: ['compra', 'alquiler', 'captacion'] },
+];
+
+async function leadDePauta(adapter, campana, adId = 'AD-X') {
+  const wa = lead();
+  h.fakeClaude(h.toolThenText({ flujo: 'compra', datos: { tipo: 'casa', zona: 'Luque' } }, '¿Con qué presupuesto contás?'));
+  await adapter.handleMessage({ ...msg(wa, 'Hola, quiero info'), metadata: { referral: { ...ANUNCIO, source_id: adId } } });
+  if (campana) repo.updateLead(repo.getCurrentLead(wa).id, { campaign_name: campana, campaign_status: 'parse_failed' });
+  h.fakeClaude(h.toolThenText({ datos: { presupuesto: 90000, moneda: 'USD' } }, 'Te paso con un asesor. [HANDOFF_COMPRADOR]'));
+  return avisos(await adapter.handleMessage(msg(wa, 'hasta 90 mil dólares')))[0]?.payload;
+}
+
+test('KW: la pauta de Living rota entre los asesores de Living; la de Innovarte, entre los de Innovarte (sin inactivos)', async () => {
+  equipo({ asesores: [...LIVING, ...INNOVARTE] });
+  config.organico = LUIS;
+  try {
+    const adapter = createTestAdapter();
+    const living = [];
+    for (let i = 0; i < 3; i++) living.push((await leadDePauta(adapter, 'Pauta Living - Departamentos Recoleta')).to);
+    assert.deepEqual(living, ['595981000601', '595981000602', '595981000601']);
+
+    const innovarte = [];
+    for (let i = 0; i < 3; i++) innovarte.push((await leadDePauta(adapter, 'INNOVARTE | Casas Luque')).to);
+    assert.deepEqual(innovarte, ['595981000701', '595981000702', '595981000701']);
+  } finally {
+    config.organico = { nombre: 'Orgánicos', whatsapp: '[PENDIENTE]' };
+  }
+});
+
+test('KW: sin nombre de campaña se usa la lista manual por anuncio; si no figura, va al respaldo', async () => {
+  equipo({ asesores: [...LIVING, ...INNOVARTE] });
+  config.organico = LUIS;
+  const antes = config.campanas.equipoPorAnuncio;
+  config.campanas.equipoPorAnuncio = { 'AD-LIV-1': 'living' };
+  try {
+    const adapter = createTestAdapter();
+    const manual = await leadDePauta(adapter, null, 'AD-LIV-1');
+    assert.equal(manual.to, LIVING[0].whatsapp);
+    const desconocido = await leadDePauta(adapter, 'Promo diciembre', 'AD-OTRO');
+    assert.equal(desconocido.to, LUIS.whatsapp);
+    assert.equal(desconocido.regla, 'origen_no_identificado');
+  } finally {
+    config.campanas.equipoPorAnuncio = antes;
+    config.organico = { nombre: 'Orgánicos', whatsapp: '[PENDIENTE]' };
+  }
+});
+
+test('KW: si el equipo identificado no tiene asesores activos, va a la oficina (respaldo)', async () => {
+  equipo({ asesores: [{ ...LIVING[0], activa: false }] });
+  try {
+    const adapter = createTestAdapter();
+    const p = await leadDePauta(adapter, 'Pauta Living');
+    assert.equal(p.to, OFICINA.whatsapp);
+    assert.equal(p.regla, 'oficina');
+  } finally {
+    config.organico = { nombre: 'Orgánicos', whatsapp: '[PENDIENTE]' };
+  }
+});
+
+test('KW: Natalia queda como número interno aunque no reciba leads', () => {
+  const antes = config.internos;
+  config.internos = [{ nombre: 'Natalia', whatsapp: '595994359511' }];
+  try {
+    assert.equal(require('../src/ruteo').esNumeroInterno('595994359511'), true);
+  } finally {
+    config.internos = antes;
   }
 });

@@ -368,3 +368,16 @@ test('muestra "escribiendo" sobre el último mensaje del cliente, y si falla igu
     whatsapp.sendTyping = original;
   }
 });
+
+test('la campaña se reintenta cuando se carga el token de Meta después', async () => {
+  const campanas = require('../src/campanas');
+  h.openDb(h.tmpDbPath());
+  const lead = repo.captureInbound('595981000777', 'X', { source_id: 'AD-T', source_type: 'ad' });
+  let l = await campanas.resolveLeadCampaign(lead);
+  assert.equal(l.campaign_status, 'sin_token');
+  l = await campanas.resolveLeadCampaign(l);
+  assert.equal(repo.events(l.id).filter((e) => e.type === 'campaign_parse_failed').length, 1);
+  l = await campanas.resolveLeadCampaign(l, { resolveAd: async () => ({ campaign_id: 'c1', campaign_name: 'Pauta Living', adset_name: null, ad_name: null }) });
+  assert.equal(l.campaign_name, 'Pauta Living');
+  assert.equal(l.campaign_status, 'parse_failed');
+});

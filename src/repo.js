@@ -133,6 +133,15 @@ function vinoDeAnuncio(waId) {
   `).get(T, waId);
 }
 
+// Datos del anuncio del que vino el número (el registro más reciente con anuncio).
+function anuncioDe(waId) {
+  return db.get().prepare(`
+    SELECT ad_id, campaign_name, adset_name, ad_name FROM leads
+    WHERE tenant_id = ? AND wa_id = ? AND source = 'ctwa' AND status <> 'cerrado'
+    ORDER BY created_at DESC, rowid DESC LIMIT 1
+  `).get(T, waId) || null;
+}
+
 // ─── Mensajes ────────────────────────────────────────────────────────────────
 
 // Inserta un mensaje entrante. wa_message_id UNIQUE hace de filtro de duplicados:
@@ -269,7 +278,7 @@ function events(leadId) {
 }
 
 module.exports = {
-  getCurrentLead, getLead, createLead, captureInbound, updateLead, markDerived, nextTurn, findResolvedAd, vinoDeAnuncio,
+  getCurrentLead, getLead, createLead, captureInbound, updateLead, markDerived, nextTurn, findResolvedAd, vinoDeAnuncio, anuncioDe,
   insertInbound, pendingInbound, waIdsWithPending, bumpAttempts, history, commitTurn, resetConversation, leadsSinAviso,
   insertOutbound, markOutbound, setDeliveryStatus, markStuckOutbound,
   addEvent, events,
