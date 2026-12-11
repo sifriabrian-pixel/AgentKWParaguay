@@ -19,22 +19,31 @@ function parseCampaignName(nombre) {
   return { flujo, zona: valor(partes[2]), asesor: valor(partes[3]) };
 }
 
+// META_SYSTEM_TOKEN puede traer varios tokens separados por coma (uno por
+// Business Manager, si las cuentas publicitarias están en negocios distintos):
+// se prueba cada uno hasta que alguno pueda leer el anuncio.
+const tokens = () => String(process.env.META_SYSTEM_TOKEN || '').split(',').map((t) => t.trim()).filter(Boolean);
+
 async function fetchAd(adId) {
-  const token = process.env.META_SYSTEM_TOKEN;
-  const fields = encodeURIComponent('name,adset{name},campaign{id,name}');
+  const fields = encodeURIComponent('name,account_id,adset{name},campaign{id,name}');
   const url = `https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(adId)}?fields=${fields}`;
-  const res = await fetch(url, {
-    headers: { Authorization: `Bearer ${token}` },
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  if (!res.ok) throw new Error(`Meta API ${res.status}: ${(await res.text()).slice(0, 300)}`);
-  const json = await res.json();
-  return {
-    campaign_id: json.campaign?.id || null,
-    campaign_name: json.campaign?.name || null,
-    adset_name: json.adset?.name || null,
-    ad_name: json.name || null,
-  };
+  let ultimoError;
+  for (const token of tokens()) {
+    const res = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!res.ok) { ultimoError = new Error(`Meta API ${res.status}: ${(await res.text()).slice(0, 300)}`); continue; }
+    const json = await res.json();
+    return {
+      campaign_id: json.campaign?.id || null,
+      campaign_name: json.campaign?.name || null,
+      adset_name: json.adset?.name || null,
+      ad_name: json.name || null,
+      ad_account_id: json.account_id ? String(json.account_id).replace(/^act_/, '') : null,
+    };
+  }
+  throw ultimoError || new Error('sin token');
 }
 
 // Se llama en cada turno de un lead con ad_id hasta que la campaña quede
@@ -47,7 +56,7 @@ async function resolveLeadCampaign(lead, { store = repo, resolveAd } = {}) {
 
   let ad = store.findResolvedAd(lead.ad_id);
   if (!ad) {
-    if (!resolveAd && !process.env.META_SYSTEM_TOKEN) {
+    if (!resolveAd && tokens().length === 0) {
       if (lead.campaign_status === 'sin_token') return lead;
       store.updateLead(lead.id, { campaign_status: 'sin_token' });
       store.addEvent(lead.id, 'campaign_parse_failed', { ad_id: lead.ad_id, motivo: 'sin_token' });

@@ -49,8 +49,10 @@ module.exports = {
   // El orden de cada equipo es el "Turno en la rotación" de la planilla.
   // Los números del equipo quedan como "internos": el agente no les responde.
   equipos: {
-    living: { nombre: 'Equipo 1 - Living', palabras: ['living'] },
-    innovarte: { nombre: 'Equipo 2 - Innovarte', palabras: ['innovarte'] },
+    // cuentas: IDs de la cuenta publicitaria de Meta de cada equipo (con o sin "act_").
+    // Es la forma principal de saber el equipo; las palabras son respaldo.
+    living: { nombre: 'Equipo 1 - Living', cuentas: [], palabras: ['living'] },
+    innovarte: { nombre: 'Equipo 2 - Innovarte', cuentas: [], palabras: ['innovarte'] },
   },
   asesores: [
     { id: 'enrique-vega', nombre: 'Enrique Vega', whatsapp: '595991655859', equipo: 'living', activa: true, flujos: ['compra', 'alquiler', 'captacion'] },

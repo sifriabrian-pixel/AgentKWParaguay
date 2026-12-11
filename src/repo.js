@@ -75,7 +75,7 @@ function captureInbound(waId, nombrePerfil, referral) {
 
 function updateLead(id, campos) {
   const permitidos = ['flujo', 'lead_type', 'datos', 'status', 'consent_at', 'last_inbound_at', 'last_outbound_at',
-    'campaign_id', 'campaign_name', 'adset_name', 'ad_name', 'campaign_status', 'campaign_flujo', 'campaign_zona', 'campaign_asesor'];
+    'campaign_id', 'campaign_name', 'adset_name', 'ad_name', 'ad_account_id', 'campaign_status', 'campaign_flujo', 'campaign_zona', 'campaign_asesor'];
   const claves = Object.keys(campos).filter((k) => permitidos.includes(k));
   if (claves.length === 0) return;
   const valores = claves.map((k) => (k === 'datos' ? JSON.stringify(campos[k]) : campos[k]));
@@ -119,7 +119,7 @@ function leadsSinAviso(maxIntentos, derivadosAntesDe) {
 // Cache de anuncios: si otro lead ya resolvió este ad_id, se reutiliza.
 function findResolvedAd(adId) {
   return db.get().prepare(`
-    SELECT campaign_id, campaign_name, adset_name, ad_name FROM leads
+    SELECT campaign_id, campaign_name, adset_name, ad_name, ad_account_id FROM leads
     WHERE tenant_id = ? AND ad_id = ? AND campaign_name IS NOT NULL
     ORDER BY created_at DESC LIMIT 1
   `).get(T, adId) || null;
@@ -136,7 +136,7 @@ function vinoDeAnuncio(waId) {
 // Datos del anuncio del que vino el número (el registro más reciente con anuncio).
 function anuncioDe(waId) {
   return db.get().prepare(`
-    SELECT ad_id, campaign_name, adset_name, ad_name FROM leads
+    SELECT ad_id, ad_account_id, campaign_name, adset_name, ad_name FROM leads
     WHERE tenant_id = ? AND wa_id = ? AND source = 'ctwa' AND status <> 'cerrado'
     ORDER BY created_at DESC, rowid DESC LIMIT 1
   `).get(T, waId) || null;

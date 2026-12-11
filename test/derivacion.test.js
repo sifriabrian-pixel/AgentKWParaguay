@@ -340,3 +340,31 @@ test('KW: Natalia queda como número interno aunque no reciba leads', () => {
     config.internos = antes;
   }
 });
+
+test('KW: la cuenta publicitaria del anuncio decide el equipo, aunque el nombre de la campaña no lo diga', async () => {
+  equipo({ asesores: [...LIVING, ...INNOVARTE] });
+  config.organico = LUIS;
+  const antes = { l: config.equipos.living.cuentas, i: config.equipos.innovarte.cuentas };
+  config.equipos.living.cuentas = ['act_111'];
+  config.equipos.innovarte.cuentas = ['222'];
+  try {
+    const adapter = createTestAdapter();
+    const conCuenta = async (cuenta, adId) => {
+      const wa = lead();
+      h.fakeClaude(h.toolThenText({ flujo: 'compra', datos: { tipo: 'departamento', zona: 'Asunción' } }, '¿Con qué presupuesto contás?'));
+      await adapter.handleMessage({ ...msg(wa, 'Hola'), metadata: { referral: { ...ANUNCIO, source_id: adId } } });
+      repo.updateLead(repo.getCurrentLead(wa).id, { campaign_name: 'Charles de Gaulle Mono - Ventas', ad_account_id: cuenta, campaign_status: 'parse_failed' });
+      h.fakeClaude(h.toolThenText({ datos: { presupuesto: 120000, moneda: 'USD' } }, 'Te paso con un asesor. [HANDOFF_COMPRADOR]'));
+      return avisos(await adapter.handleMessage(msg(wa, '120 mil')))[0].payload;
+    };
+    assert.equal((await conCuenta('111', 'AD-C1')).to, LIVING[0].whatsapp);
+    assert.equal((await conCuenta('222', 'AD-C2')).to, INNOVARTE[0].whatsapp);
+    const otra = await conCuenta('999', 'AD-C3');
+    assert.equal(otra.to, LUIS.whatsapp);
+    assert.equal(otra.regla, 'origen_no_identificado');
+  } finally {
+    config.equipos.living.cuentas = antes.l;
+    config.equipos.innovarte.cuentas = antes.i;
+    config.organico = { nombre: 'Orgánicos', whatsapp: '[PENDIENTE]' };
+  }
+});

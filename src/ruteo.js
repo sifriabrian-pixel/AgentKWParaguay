@@ -7,8 +7,9 @@
 //      por turnos (rotativo simple)
 //   4. lead de pauta cuyo equipo no se identifica → responsable de orgánicos
 //   5. nadie disponible → oficina
-// El equipo sale del nombre de la campaña, del conjunto o del anuncio
-// (config.equipos.*.palabras) o, si no, de config.campanas.equipoPorAnuncio.
+// El equipo sale, en este orden: de la cuenta publicitaria del anuncio
+// (config.equipos.*.cuentas), del nombre de la campaña, del conjunto o del
+// anuncio (config.equipos.*.palabras) o de config.campanas.equipoPorAnuncio.
 const config = require('../config/kw-py');
 const catalogo = require('./catalogo');
 const { pendiente } = require('../prompts/kw-py');
@@ -31,6 +32,12 @@ const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0
 // Equipo de un lead de pauta, o null si no se puede saber.
 function equipoDe(anuncio) {
   if (!anuncio) return null;
+  const cuenta = String(anuncio.ad_account_id || '').replace(/^act_/, '');
+  if (cuenta) {
+    for (const [id, eq] of Object.entries(config.equipos || {})) {
+      if ((eq.cuentas || []).some((c) => String(c).replace(/^act_/, '') === cuenta)) return id;
+    }
+  }
   const nombres = norm([anuncio.campaign_name, anuncio.adset_name, anuncio.ad_name].filter(Boolean).join(' '));
   for (const [id, eq] of Object.entries(config.equipos || {})) {
     if ((eq.palabras || []).some((p) => nombres.includes(norm(p)))) return id;
