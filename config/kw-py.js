@@ -51,7 +51,7 @@ module.exports = {
   equipos: {
     // cuentas: IDs de la cuenta publicitaria de Meta de cada equipo (con o sin "act_").
     // Es la forma principal de saber el equipo; las palabras son respaldo.
-    living: { nombre: 'Equipo 1 - Living', cuentas: [], palabras: ['living'] },
+    living: { nombre: 'Equipo 1 - Living', cuentas: ['1718504582941044'] /* Living Solutions */, palabras: ['living'] },
     innovarte: { nombre: 'Equipo 2 - Innovarte', cuentas: [], palabras: ['innovarte'] },
   },
   asesores: [
