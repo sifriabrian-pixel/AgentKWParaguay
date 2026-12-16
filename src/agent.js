@@ -126,6 +126,7 @@ async function processTurn(waId) {
   const [texto] = out.messages;
   const { leadId, outboundId } = out.meta;
   if (!texto) return true;
+  await esperarEscribiendo(waId, texto);
   try {
     const res = await whatsapp.sendMessage(waId, texto);
     repo.markOutbound(outboundId, 'enviado', res?.messages?.[0]?.id || null);
@@ -164,8 +165,24 @@ function mostrarEscribiendo(waId) {
   const pendientes = repo.pendingInbound(waId);
   const ultimo = pendientes[pendientes.length - 1];
   if (!ultimo?.wa_message_id) return;
+  escribiendoDesde.set(waId, Date.now());
   whatsapp.sendTyping(ultimo.wa_message_id)
     .catch((e) => console.error(`[wa] No se pudo mostrar "escribiendo" a ${waId}:`, e.message));
+}
+
+// Para que el "escribiendo…" se llegue a ver, la respuesta no sale antes de un
+// tiempo mínimo desde que se mostró: más largo cuanto más largo el texto
+// (ESCRIBIENDO_MIN_MS, ESCRIBIENDO_MAX_MS; 0 lo desactiva).
+const escribiendoDesde = new Map(); // waId → ms
+async function esperarEscribiendo(waId, texto) {
+  const min = Number(process.env.ESCRIBIENDO_MIN_MS ?? 2500);
+  const max = Number(process.env.ESCRIBIENDO_MAX_MS ?? 7000);
+  const desde = escribiendoDesde.get(waId);
+  escribiendoDesde.delete(waId);
+  if (!min || !desde) return;
+  const objetivo = Math.min(max, min + String(texto || '').length * 15);
+  const falta = objetivo - (Date.now() - desde);
+  if (falta > 0) await dormir(falta);
 }
 
 function kick(waId) {

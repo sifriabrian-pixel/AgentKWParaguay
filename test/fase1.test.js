@@ -381,3 +381,27 @@ test('la campaña se reintenta cuando se carga el token de Meta después', async
   assert.equal(l.campaign_name, 'Pauta Living');
   assert.equal(l.campaign_status, 'parse_failed');
 });
+
+test('si vuelve a escribir después de 7 días, la conversación arranca de cero', async () => {
+  const { createTestAdapter } = require('../src/test-adapter');
+  h.openDb(h.tmpDbPath());
+  const adapter = createTestAdapter();
+  const wa = '595981000888';
+  h.fakeClaude(h.toolThenText({ flujo: 'alquiler', datos: { tipo: 'departamento', zona: 'Recoleta' } }, '¿Cuánto querés pagar por mes?'));
+  await adapter.handleMessage({ conversationId: wa, from: wa, text: 'Busco depto en Recoleta', now: '2026-12-01T12:00:00Z' });
+  const viejo = repo.getCurrentLead(wa);
+
+  // A los 3 días retoma la misma consulta.
+  h.fakeClaude(h.toolThenText({}, 'Perfecto.'));
+  await adapter.handleMessage({ conversationId: wa, from: wa, text: 'Hola', now: '2026-12-04T12:00:00Z' });
+  assert.equal(repo.getCurrentLead(wa).id, viejo.id);
+
+  // A los 10 días de la última actividad: lead nuevo, sin flujo, y el viejo queda cerrado.
+  h.fakeClaude(h.toolThenText({}, '¡Hola! ¿En qué te puedo ayudar?'));
+  await adapter.handleMessage({ conversationId: wa, from: wa, text: 'Hola', now: '2026-12-14T12:00:00Z' });
+  const nuevo = repo.getCurrentLead(wa);
+  assert.notEqual(nuevo.id, viejo.id);
+  assert.equal(nuevo.flujo, null);
+  assert.equal(repo.getLead(viejo.id).status, 'cerrado');
+  assert.equal(repo.history(wa).filter((m) => m.direction === 'in').length, 1);
+});
