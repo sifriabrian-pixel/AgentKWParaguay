@@ -165,7 +165,7 @@ function fechaParaguay() {
   });
 }
 
-function buildContext(lead) {
+function buildContext(lead, store = repo) {
   const lineas = [
     'CONTEXTO DE ESTA CONVERSACIÓN (información del sistema; no la cite textual):',
     `- Fecha y hora en Paraguay: ${fechaParaguay()}`,
@@ -195,6 +195,11 @@ function buildContext(lead) {
     }
   }
   lineas.push(`- Datos ya capturados (no los vuelva a preguntar): ${JSON.stringify(lead.datos)}`);
+  const regreso = store.events ? store.events(lead.id).filter((e) => e.type === 'regreso').pop() : null;
+  const tieneConsulta = lead.flujo || Object.keys(lead.datos || {}).some((k) => k !== 'nombre');
+  if (regreso && tieneConsulta && (!lead.last_outbound_at || lead.last_outbound_at < regreso.created_at)) {
+    lineas.push(`- El cliente vuelve a escribir después de ${regreso.payload.dias} días. En este mensaje, antes de seguir, salúdelo de nuevo ("¡Hola de nuevo!") y pregúntele en una frase si sigue con esa consulta (resúmala en pocas palabras, ej. "¿Seguís buscando depto de 1 dormitorio en Recoleta?") o si es por otra cosa. Si sigue, continúe con los datos que ya tiene. Si es otra cosa, arranque la consulta nueva (si ya había un flujo, use abrir_flujo_adicional). No repita la ficha ni el resumen de lo anterior.`);
+  }
   if (lead.derived_at) {
     lineas.push('- Este lead YA fue derivado a un asesor.');
   } else if (lead.flujo) {
@@ -364,7 +369,7 @@ async function turno(waId, deps = {}, vuelta = 1) {
   let texto;
   let tags = [];
   try {
-    const res = await llm.chat(historial, buildContext(lead), {
+    const res = await llm.chat(historial, buildContext(lead, store), {
       guardar_datos: (input) => applyGuardarDatos(waId, input, store),
       buscar_propiedades: (input) => applyBuscarPropiedades(waId, input, store),
     });

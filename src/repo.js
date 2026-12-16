@@ -52,23 +52,11 @@ function ultimaActividad(lead) {
   return [lead.last_inbound_at, lead.last_outbound_at, lead.created_at].filter(Boolean).sort().pop();
 }
 
-// ¿La conversación quedó vieja? (config.conversacion.reiniciarTrasDias)
+// ¿La conversación quedó vieja? (config.conversacion.retomarPreguntandoTrasDias)
 function conversacionVieja(lead) {
-  const dias = config.conversacion?.reiniciarTrasDias;
+  const dias = config.conversacion?.retomarPreguntandoTrasDias;
   if (!dias || !lead) return false;
   return Date.parse(now()) - Date.parse(ultimaActividad(lead)) > dias * 24 * 60 * 60 * 1000;
-}
-
-// Arranca una conversación nueva para el número: el historial que ve el agente
-// empieza acá. Los leads activos anteriores quedan cerrados; los ya derivados
-// conservan su estado (siguen contando en el panel).
-function nuevaConversacion(waId, anterior, motivo) {
-  const conn = db.get();
-  conn.prepare("UPDATE leads SET status = 'cerrado', updated_at = ? WHERE tenant_id = ? AND wa_id = ? AND status IN ('activo', 'sin_respuesta')").run(now(), T, waId);
-  const desde = conn.prepare('SELECT COALESCE(MAX(rowid), 0) AS n FROM messages WHERE tenant_id = ? AND wa_id = ?').get(T, waId).n;
-  const nuevo = createLead(waId, { nombrePerfil: anterior?.nombre_perfil || null });
-  addEvent(nuevo.id, 'conversation_reset', { desde_mensaje: desde, lead_anterior: anterior?.id || null, motivo });
-  return nuevo;
 }
 
 function captureInbound(waId, nombrePerfil, referral) {
@@ -76,7 +64,12 @@ function captureInbound(waId, nombrePerfil, referral) {
   return conn.transaction(() => {
     let lead = getCurrentLead(waId);
     if (!lead) lead = createLead(waId, { nombrePerfil });
-    else if (conversacionVieja(lead)) lead = nuevaConversacion(waId, lead, 'inactividad');
+    else if (conversacionVieja(lead)) {
+      // Vuelve después de varios días: no se borra nada. El agente retoma
+      // preguntando si sigue con la misma consulta (ver core.buildContext).
+      const dias = Math.floor((Date.parse(now()) - Date.parse(ultimaActividad(lead))) / 86400000);
+      addEvent(lead.id, 'regreso', { dias });
+    }
     else if (nombrePerfil && !lead.nombre_perfil) {
       conn.prepare('UPDATE leads SET nombre_perfil = ?, updated_at = ? WHERE id = ?').run(nombrePerfil, now(), lead.id);
     }

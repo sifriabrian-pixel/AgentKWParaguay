@@ -15,9 +15,10 @@ module.exports = {
 
   // Etapa de pruebas: quien escriba exactamente este mensaje arranca de cero
   // (ficha nueva, sin historial). APAGAR antes de abrir el número al público.
-  // Si el cliente vuelve a escribir después de estos días sin actividad, la
-  // conversación arranca de cero (saludo y menú) en vez de retomar la consulta vieja.
-  conversacion: { reiniciarTrasDias: 7 },
+  // Si el cliente vuelve a escribir después de estos días sin actividad, el
+  // agente lo saluda de nuevo y le pregunta si sigue con la misma consulta o es
+  // por otra cosa, en vez de retomar como si nada.
+  conversacion: { retomarPreguntandoTrasDias: 7 },
 
   pruebas: { reiniciar: '#reiniciar' },
 
