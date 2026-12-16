@@ -48,7 +48,7 @@ test('con Kapso los mensajes salen por la API de Kapso con la API key', async ()
     assert.equal(f.calls[0].url, 'https://api.kapso.ai/meta/whatsapp/v24.0/111222333/messages');
     assert.equal(f.calls[0].headers['X-API-Key'], 'kapso_test');
     assert.equal(f.calls[0].headers.Authorization, undefined);
-    assert.deepEqual(f.calls[0].body, { messaging_product: 'whatsapp', to: '543415492801', type: 'text', text: { body: 'hola' } });
+    assert.deepEqual(f.calls[0].body, { messaging_product: 'whatsapp', to: '5493415492801', type: 'text', text: { body: 'hola' } });
   } finally { f.restore(); }
 });
 

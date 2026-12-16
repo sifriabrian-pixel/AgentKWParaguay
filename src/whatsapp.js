@@ -20,7 +20,8 @@ const provider = () => (process.env.WHATSAPP_PROVIDER || 'meta').toLowerCase() =
 
 // Los celulares de Argentina (549…) y México (521…) llegan en el webhook con
 // un dígito extra que Meta no acepta como destinatario (error 131030 en la
-// lista de permitidos). Se envía sin ese dígito. El wa_id guardado no cambia.
+// lista de permitidos). Se envía sin ese dígito (solo directo a Meta; por
+// Kapso va tal cual). El wa_id guardado no cambia.
 function normalizeTo(to) {
   const n = String(to);
   if (/^549\d{10}$/.test(n)) return `54${n.slice(3)}`;
@@ -45,7 +46,9 @@ function endpoint() {
 }
 
 async function post(body) {
-  if (body.to) body = { ...body, to: normalizeTo(body.to) };
+  // Por Kapso se envía al wa_id tal como llegó: Kapso abre la ventana de 24 hs
+  // con ese número y rechaza (131047) el mismo celular escrito sin el 9.
+  if (body.to && provider() === 'meta') body = { ...body, to: normalizeTo(body.to) };
   if (dryRun()) {
     const id = `wamid.dry.${crypto.randomUUID()}`;
     console.log(`[wa:dry] → ${body.to || body.message_id} (${body.type || 'escribiendo'}) ${body.text?.body || body.template?.name || ''}`);
