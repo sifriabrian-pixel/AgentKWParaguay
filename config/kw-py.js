@@ -47,6 +47,12 @@ module.exports = {
     // del conjunto o del anuncio (config.equipos.*.palabras). Respaldo manual por
     // ID de anuncio, para anuncios cuyo nombre no lo dice: { '1202...': 'living' }.
     equipoPorAnuncio: {},
+    // Ficha del catálogo que promociona cada anuncio (ID de anuncio → id de la
+    // propiedad). Los datos que da el agente salen de la ficha, no del anuncio.
+    propiedadPorAnuncio: {
+      '120253416366360512': '2162148449212724', // Charles de Gaulle Monoambiente
+      '120253453252900512': '2162631190916570', // 2 dorm Charles de Gaulle
+    },
   },
 
   // A quién se derivan los leads (ver src/ruteo.js). Planilla "Plantilla de
@@ -97,7 +103,7 @@ module.exports = {
   privacidad: { url: '[PENDIENTE]' },
 
   // Catálogo de propiedades que el agente puede ofrecer. Por ahora, 10 fichas
-  // de prueba tomadas de kwparaguay.kw.com (todas en venta, Asunción y Lambaré).
+  // de prueba y las 2 de los anuncios activos, tomadas de kwparaguay.kw.com (todas en venta).
   catalogo: { archivo: 'catalogo/kw-py-prueba.json' },
 
   // Preguntas frecuentes: KW todavía no pasó el contenido.

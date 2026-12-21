@@ -178,5 +178,41 @@
     "url": "https://kwparaguay.kw.com/property/Ecuador-Lambar-Central/2166820126186482",
     "resumen": "Terreno de 720 m² (15 x 48 m) a 200 metros de Asunción.",
     "descripcion": "En venta 720 m2 de terreno. Zona Terminal / Don Mario. Lambaré.\nMedidas: 15 frente x 48 fondo.\nTotal: 720 m2.\nBarrio: Panambireta (a solo 200 metros de Asunción).\nValor: Gs. 750.000.000."
+  },
+  {
+    "id": "2162148449212724",
+    "operacion": "venta",
+    "tipo": "monoambiente",
+    "barrio": "Recoleta",
+    "ciudad": "Asunción",
+    "direccion": "Charles de Gaulle c/ Dr. Eulogio Estigarribia (diagonal al Shopping Mariscal), Edificio More Mariscal",
+    "dormitorios": 0,
+    "banos": 1,
+    "superficie_m2": 39,
+    "terreno_m2": null,
+    "precio": 97000,
+    "moneda": "USD",
+    "asesor_nombre": "Grecia Goncalves",
+    "url": "https://kwparaguay.kw.com/property/Charles-the-Gaulle-Dr-Eulogio-Estigarribia-Dr-Eulogio-Estigarribia-Dr-Eulogio-Estigarribia-Dr-Eulogio-Estigarribia-Asuncin-Asuncin/2162148449212724",
+    "resumen": "Monoambiente de 39 m² con balcón en el edificio More Mariscal, piso 3. Oportunidad de inversión.",
+    "descripcion": "EN VENTA MONOAMBIENTE EN MORE MARISCAL | OPORTUNIDAD DE INVERSIÓN\nExcelente proyección de rentabilidad en zona estratégica.\nUbicación: Charles de Gaulle c/ Eulogio Estigarribia (Diagonal al Shopping Mariscal)\nhttps://maps.app.goo.gl/dh2x2mMWvFgSARyB7\nUnidad 308 (Piso 3) | 39 m² propios\nCaracterísticas:\n• Espacio amplio y luminoso\n• Cocina integrada\n• Baño completo y balcón"
+  },
+  {
+    "id": "2162631190916570",
+    "operacion": "venta",
+    "tipo": "departamento",
+    "barrio": "Recoleta",
+    "ciudad": "Asunción",
+    "direccion": "Charles de Gaulle y Eulogio Estigarribia (diagonal al Shopping Mariscal), Edificio More Mariscal",
+    "dormitorios": 2,
+    "banos": 2,
+    "superficie_m2": 80.4,
+    "terreno_m2": null,
+    "precio": 235000,
+    "moneda": "USD",
+    "asesor_nombre": "Enrique Vega Saguier",
+    "url": "https://kwparaguay.kw.com/property/Charles-De-Gaulle-Eulogio-Estigarribia-Asuncin-Asuncin/2162631190916570",
+    "resumen": "Departamento de 2 dormitorios y 2 baños (1 en suite y 1 familiar) con balcón y cochera en el edificio More Mariscal, piso 11.",
+    "descripcion": "More Mariscal es un edificio de usos mixtos de la desarrolladora Altius, ubicado en diagonal al Shopping Mariscal.\nEl departamento cuenta con 80,4 m2 propios\nPiso 11\nTorre 1\nLiving comedor\nCocina integrada\n2 dormitorios, 1 en suite\n1 baño familiar\nBalcón\n1 cochera incluida\nAmenities:\n- Gimnasio\n- Coworking\n- Sala de reuniones\n- Sala de entretenimiento\n- Piscina\n- Quincho con parrilla climatizado\n- Lavandería\nPrecio de venta 235.000 USD"
   }
 ]

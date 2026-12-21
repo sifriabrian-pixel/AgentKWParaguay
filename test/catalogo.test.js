@@ -14,9 +14,9 @@ const ids = (res) => res.propiedades.map((p) => p.id);
 
 test('el catálogo de prueba se carga y es idempotente', () => {
   h.openDb(h.tmpDbPath());
-  assert.equal(catalogo.sync(), 10);
-  assert.equal(catalogo.sync(), 10);
-  assert.equal(h.db.get().prepare('SELECT COUNT(*) n FROM propiedades WHERE activo = 1').get().n, 10);
+  assert.equal(catalogo.sync(), 12);
+  assert.equal(catalogo.sync(), 12);
+  assert.equal(h.db.get().prepare('SELECT COUNT(*) n FROM propiedades WHERE activo = 1').get().n, 12);
 });
 
 test('una propiedad que sale del archivo queda inactiva', () => {
@@ -33,14 +33,18 @@ test('buscar: departamento en Recoleta incluye el monoambiente y ordena por prec
   h.openDb(h.tmpDbPath());
   catalogo.sync();
   const res = catalogo.buscar({ operacion: 'venta', tipo: 'departamento', zona: 'recoleta' });
-  assert.deepEqual(ids(res), ['2165412433246526', '2165422816468416']);
+  assert.equal(res.total, 4);
+  assert.ok(ids(res).includes('2162148449212724'));
+  const precios = res.propiedades.map((p) => p.precio);
+  assert.deepEqual(precios, [...precios].sort((a, b) => a - b));
 });
 
 test('buscar: el presupuesto filtra solo en la misma moneda, sin convertir', () => {
   h.openDb(h.tmpDbPath());
   catalogo.sync();
   const res = catalogo.buscar({ operacion: 'venta', tipo: 'departamento', zona: 'asuncion', presupuesto_max: 110000, moneda: 'USD' });
-  assert.deepEqual(ids(res), ['2166394973882914', '2165412433246526', '2166472709797698']);
+  assert.equal(res.total, 5);
+  assert.ok(ids(res).includes('2162148449212724'));
   assert.ok(res.propiedades.every((p) => p.precio <= 121000));
 
   const terreno = catalogo.buscar({ operacion: 'venta', tipo: 'terreno', zona: 'lambare', presupuesto_max: 800000000, moneda: 'PYG' });
@@ -108,9 +112,9 @@ test('el agente puede buscar propiedades y queda registrado qué se ofreció', a
   await agent.idle();
 
   const parsed = JSON.parse(resultado);
-  assert.equal(parsed.total, 2);
+  assert.equal(parsed.total, 4);
   assert.match(parsed.propiedades[0].url, /^https:\/\/kwparaguay\.kw\.com\/property\//);
   const lead = repo.getCurrentLead('595981000099');
   const ev = repo.events(lead.id).find((e) => e.type === 'propiedades_buscadas');
-  assert.deepEqual(ev.payload.ids, ['2165412433246526', '2165422816468416']);
+  assert.deepEqual(ev.payload.ids, parsed.propiedades.map((p) => p.id));
 });

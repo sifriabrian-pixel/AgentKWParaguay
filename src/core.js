@@ -182,7 +182,13 @@ function buildContext(lead, store = repo) {
     } else {
       lineas.push('- Llegó desde un anuncio de Meta. Detecte el flujo conversando.');
     }
-    if (textoAnuncio) lineas.push(`- Texto del anuncio: "${textoAnuncio.slice(0, 300)}" (si habla de una propiedad puntual, trátelo como CONSULTA POR UNA PROPIEDAD PUNTUAL)`);
+    const ficha = lead.datos.propiedad_id ? null : catalogo.get(config.campanas.propiedadPorAnuncio?.[String(lead.ad_id || '')] || '');
+    if (ficha) {
+      lineas.push(`- El anuncio promociona esta propiedad del catálogo (trátelo como CONSULTA POR UNA PROPIEDAD PUNTUAL, salvo que el cliente pregunte por otra cosa; si es esta, guarde propiedad_id = ${ficha.id}). Ficha oficial:`);
+      lineas.push(`  ${JSON.stringify({ operacion: ficha.operacion, tipo: ficha.tipo, barrio: ficha.barrio, ciudad: ficha.ciudad, direccion: ficha.direccion, dormitorios: ficha.dormitorios || undefined, banos: ficha.banos, superficie_m2: ficha.superficie_m2, precio: ficha.precio, moneda: ficha.moneda, url: ficha.url, resumen: ficha.resumen, descripcion: ficha.descripcion })}`);
+    } else if (textoAnuncio && !lead.datos.propiedad_id) {
+      lineas.push(`- Texto del anuncio: "${textoAnuncio.slice(0, 300)}" (si habla de una propiedad puntual, trátelo como CONSULTA POR UNA PROPIEDAD PUNTUAL; sirve solo para saber de qué propiedad habla el cliente, no como fuente de datos)`);
+    }
   } else {
     lineas.push('- Llegó de forma orgánica (no desde un anuncio).');
   }
