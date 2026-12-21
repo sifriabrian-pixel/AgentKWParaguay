@@ -2,7 +2,7 @@
 // para Sifer, Salud del agente), servidas por el agente con datos en vivo.
 //
 // Dos roles, decididos por la contraseña (Basic auth):
-//   DASHBOARD_PASSWORD → equipo de KW
+//   DASHBOARD_PASSWORD → equipo de KW (con DASHBOARD_USER, además pide ese usuario)
 //   ADMIN_PASSWORD     → Sifer (además ve Salud del agente)
 // Sin DASHBOARD_PASSWORD ni ADMIN_PASSWORD el panel no existe (404).
 const crypto = require('crypto');
@@ -25,9 +25,11 @@ function igual(a, b) {
 function rolDe(req) {
   const [tipo, valor = ''] = String(req.headers.authorization || '').split(' ');
   if (tipo !== 'Basic') return null;
-  const pass = Buffer.from(valor, 'base64').toString('utf8').split(':').slice(1).join(':');
+  const [usuario, ...resto] = Buffer.from(valor, 'base64').toString('utf8').split(':');
+  const pass = resto.join(':');
   if (process.env.ADMIN_PASSWORD && igual(pass, process.env.ADMIN_PASSWORD)) return 'admin';
-  if (process.env.DASHBOARD_PASSWORD && igual(pass, process.env.DASHBOARD_PASSWORD)) return 'cliente';
+  const usuarioOk = !process.env.DASHBOARD_USER || igual(usuario.trim().toLowerCase(), process.env.DASHBOARD_USER.trim().toLowerCase());
+  if (process.env.DASHBOARD_PASSWORD && igual(pass, process.env.DASHBOARD_PASSWORD) && usuarioOk) return 'cliente';
   return null;
 }
 

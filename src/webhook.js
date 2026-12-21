@@ -8,6 +8,27 @@ const config = require('../config/kw-py');
 const ESTADOS_WA = { sent: 'enviado', delivered: 'entregado', read: 'leido', failed: 'fallido' };
 const IGNORAR = new Set(['reaction', 'system', 'ephemeral']);
 
+// Mensajes que alguien del equipo escribió desde la app de WhatsApp Business
+// (coexistencia, campo smb_message_echoes): pausan al agente en ese chat.
+const ECHO_NO_PAUSA = new Set([...IGNORAR, 'edit', 'revoke']);
+function handleEchoes(value) {
+  for (const echo of value.message_echoes || []) {
+    if (ECHO_NO_PAUSA.has(echo.type)) continue;
+    if (!echo.to) {
+      console.warn(`[pausa] Mensaje del equipo sin número de destino: ${echo.id}`);
+      continue;
+    }
+    if (ruteo.esNumeroInterno(echo.to)) continue;
+    const esTexto = echo.type === 'text';
+    const { waId, pausado, automatico } = core.registerEcho({
+      conversationId: echo.to, messageId: echo.id, esTexto,
+      text: esTexto ? echo.text?.body : `[Envió: ${echo.type}]`,
+    });
+    if (pausado) console.log(`[pausa] Una persona respondió a ${waId}: el agente se calla`);
+    if (automatico) console.log(`[pausa] Respuesta automática de la app a ${waId}: el agente sigue`);
+  }
+}
+
 // Devuelve la lista de wa_id con mensajes nuevos (para tests).
 function handlePayload(payload) {
   const numeros = new Set();
@@ -15,6 +36,8 @@ function handlePayload(payload) {
     for (const change of entry.changes || []) {
       const value = change.value || {};
       const perfiles = Object.fromEntries((value.contacts || []).map((c) => [c.wa_id, c.profile?.name || null]));
+
+      handleEchoes(value);
 
       for (const msg of value.messages || []) {
         const waId = msg.from;

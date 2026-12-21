@@ -70,6 +70,7 @@ const ETIQUETA_EVENTO = {
   document_forwarded: 'Su documento se reenvió al responsable',
   document_not_forwarded: 'Mandó un documento (no se reenvió)',
   document_forward_failed: 'No se pudo reenviar su documento',
+  human_takeover: 'Respondió una persona del equipo: el agente se calló',
   send_failed: 'Un mensaje del agente no se pudo enviar',
 };
 
@@ -163,7 +164,7 @@ function renderChat(historial, tz) {
     }
     const hora = fecha ? fecha.toLocaleTimeString('es-EC', { timeZone: tz, hour: '2-digit', minute: '2-digit' }) : '';
     const estado = m.role === 'assistant' ? { leido: ' ✓✓ leído', entregado: ' ✓✓', enviado: ' ✓', fallido: ' ⚠ no enviado' }[m.estadoEnvio] || '' : '';
-    return `${sep}<div class="burbuja ${m.role === 'user' ? 'u' : 'a'}">${esc(m.content)}<small>${hora}${estado}</small></div>`;
+    return `${sep}<div class="burbuja ${m.role === 'user' ? 'u' : 'a'}">${esc(m.content)}<small>${{ persona: 'Persona de KW · ', auto: 'Respuesta automática de la app · ' }[m.quien] || ''}${hora}${estado}</small></div>`;
   }).join('');
 }
 

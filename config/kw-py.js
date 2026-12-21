@@ -20,6 +20,11 @@ module.exports = {
   // por otra cosa, en vez de retomar como si nada.
   conversacion: { retomarPreguntandoTrasDias: 7 },
 
+  // Cuando una persona del equipo contesta desde el celular (WhatsApp Business),
+  // el agente se calla en esa conversación. La pausa se cuenta desde el último
+  // mensaje de la persona: cada mensaje nuevo la renueva.
+  pausaHumana: { horas: 24 },
+
   pruebas: { reiniciar: '#reiniciar' },
 
   // Menú: Alquiler (alquiler) · Venta (compra) · Quiero vender mi propiedad

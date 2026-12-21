@@ -93,7 +93,7 @@ function captureInbound(waId, nombrePerfil, referral) {
 
 function updateLead(id, campos) {
   const permitidos = ['flujo', 'lead_type', 'datos', 'status', 'consent_at', 'last_inbound_at', 'last_outbound_at',
-    'campaign_id', 'campaign_name', 'adset_name', 'ad_name', 'ad_account_id', 'campaign_status', 'campaign_flujo', 'campaign_zona', 'campaign_asesor'];
+    'campaign_id', 'campaign_name', 'adset_name', 'ad_name', 'ad_account_id', 'paused_until', 'campaign_status', 'campaign_flujo', 'campaign_zona', 'campaign_asesor'];
   const claves = Object.keys(campos).filter((k) => permitidos.includes(k));
   if (claves.length === 0) return;
   const valores = claves.map((k) => (k === 'datos' ? JSON.stringify(campos[k]) : campos[k]));
@@ -225,7 +225,7 @@ function history(waId, limit = 40) {
       SELECT rowid AS rid, * FROM messages
       WHERE tenant_id = ? AND wa_id = ? AND body IS NOT NULL AND rowid > ?
         AND NOT (direction = 'in' AND status = 'pendiente')
-        AND NOT (direction = 'out' AND status IN ('fallido'))
+        AND NOT (direction = 'out' AND status IN ('fallido', 'cancelado'))
       ORDER BY created_at DESC, rowid DESC LIMIT ?
     ) ORDER BY created_at, rid
   `).all(T, waId, inicioHistorial(waId), limit);
@@ -258,6 +258,41 @@ function insertOutbound({ waId, leadId, type = 'text', body, status = 'enviando'
     VALUES (?, ?, ?, ?, 'out', ?, ?, ?, ?)
   `).run(id, T, waId, leadId, type, body, status, now());
   return id;
+}
+
+// ─── Intervención humana ─────────────────────────────────────────────────────
+
+// Lead del número al que escribió el equipo. Los celulares de Argentina y México
+// pueden venir con o sin el dígito extra (549/54, 521/52).
+function waIdConocido(numero) {
+  const n = String(numero).replace(/\D/g, '');
+  const variantes = [n];
+  if (/^549\d{10}$/.test(n)) variantes.push(`54${n.slice(3)}`);
+  else if (/^54\d{10}$/.test(n)) variantes.push(`549${n.slice(2)}`);
+  if (/^521\d{10}$/.test(n)) variantes.push(`52${n.slice(3)}`);
+  else if (/^52\d{10}$/.test(n)) variantes.push(`521${n.slice(2)}`);
+  return variantes.find((v) => getCurrentLead(v)) || n;
+}
+
+// Mensaje escrito desde la app de WhatsApp Business. type 'echo' = una persona;
+// 'auto' = respuesta automática de la app (bienvenida, ausencia).
+// Devuelve false si ya lo teníamos (reenvío, o mensaje del propio agente).
+function insertEcho({ waId, leadId, waMessageId, body, type = 'echo' }) {
+  const res = db.get().prepare(`
+    INSERT INTO messages (id, tenant_id, wa_id, lead_id, direction, wa_message_id, type, body, status, created_at)
+    VALUES (?, ?, ?, ?, 'out', ?, ?, ?, 'enviado', ?)
+    ON CONFLICT (wa_message_id) DO NOTHING
+  `).run(uuid(), T, waId, leadId, waMessageId, type, body, now());
+  return res.changes === 1;
+}
+
+// ¿Ese texto ya salió como respuesta automática en al menos dos chats?
+function esTextoAutomatico(body) {
+  return db.get().prepare("SELECT COUNT(DISTINCT wa_id) AS n FROM messages WHERE tenant_id = ? AND type = 'auto' AND body = ?").get(T, body).n >= 2;
+}
+
+function isPaused(lead) {
+  return Boolean(lead && lead.paused_until && lead.paused_until > now());
 }
 
 function markOutbound(id, status, waMessageId = null) {
@@ -299,5 +334,6 @@ module.exports = {
   getCurrentLead, getLead, createLead, captureInbound, updateLead, markDerived, nextTurn, findResolvedAd, vinoDeAnuncio, anuncioDe,
   insertInbound, pendingInbound, waIdsWithPending, bumpAttempts, history, commitTurn, resetConversation, leadsSinAviso,
   insertOutbound, markOutbound, setDeliveryStatus, markStuckOutbound,
+  waIdConocido, insertEcho, esTextoAutomatico, isPaused,
   addEvent, events,
 };

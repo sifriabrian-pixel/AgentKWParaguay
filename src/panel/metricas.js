@@ -153,7 +153,7 @@ function respuestaAgente(l) {
   if (!l.historialCompleto) return null;
   const i = l.historial.findIndex((m) => m.role === 'user');
   if (i < 0) return null;
-  const resp = l.historial.slice(i + 1).find((m) => m.role === 'assistant' && m.ts);
+  const resp = l.historial.slice(i + 1).find((m) => m.role === 'assistant' && !m.quien && m.ts);
   return resp ? (t(resp.ts) - t(l.historial[i].ts)) / 1000 : null;
 }
 

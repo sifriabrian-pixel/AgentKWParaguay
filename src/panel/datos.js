@@ -123,8 +123,8 @@ function cargar(cliente) {
   }
 
   const msgsStmt = conn.prepare(`
-    SELECT lead_id, direction, body, status, created_at FROM messages
-    WHERE tenant_id = ? AND body IS NOT NULL ORDER BY created_at, rowid
+    SELECT lead_id, direction, type, body, status, created_at FROM messages
+    WHERE tenant_id = ? AND body IS NOT NULL AND status <> 'cancelado' ORDER BY created_at, rowid
   `);
   const msgsPorLead = new Map();
   for (const m of msgsStmt.all(T)) {
@@ -160,7 +160,8 @@ function cargar(cliente) {
       role: m.direction === 'in' ? 'user' : 'assistant',
       content: m.body,
       ts: m.created_at,
-      estadoEnvio: m.direction === 'out' && ESTADOS_ENVIO.has(m.status) ? m.status : undefined,
+      quien: m.type === 'echo' ? 'persona' : m.type === 'auto' ? 'auto' : undefined,
+      estadoEnvio: m.direction === 'out' && !['echo', 'auto'].includes(m.type) && ESTADOS_ENVIO.has(m.status) ? m.status : undefined,
     }));
     const ultimoMensaje = msgs[msgs.length - 1].created_at;
     if (ultimoMensaje > ultimoDato) ultimoDato = ultimoMensaje;

@@ -216,8 +216,10 @@ function toApiMessages(rows) {
   for (const r of rows) {
     const role = r.direction === 'in' ? 'user' : 'assistant';
     const last = out[out.length - 1];
-    if (last && last.role === role) last.content += `\n${r.body}`;
-    else out.push({ role, content: r.body });
+    const body = r.type === 'echo' ? `[Mensaje escrito por una persona del equipo de KW, no por usted] ${r.body}`
+      : r.type === 'auto' ? `[Respuesta automática de la app de WhatsApp, no la escribió nadie] ${r.body}` : r.body;
+    if (last && last.role === role) last.content += `\n${body}`;
+    else out.push({ role, content: body });
   }
   while (out.length && out[0].role !== 'user') out.shift();
   return out;
@@ -348,6 +350,42 @@ function ingest(input, { store = repo } = {}) {
   });
 }
 
+// ─── Intervención humana ─────────────────────────────────────────────────────
+
+// Lo que sale así de rápido después del mensaje del cliente lo mandó la app sola
+// (bienvenida o ausencia de WhatsApp Business), no una persona.
+const ECHO_AUTOMATICO_MS = 10 * 1000;
+
+// Alguien escribió desde la app de WhatsApp Business con el número de KW: el
+// agente se calla en esa conversación (config.pausaHumana.horas).
+function registerEcho(input, { store = repo } = {}) {
+  return clock.run(input.now, () => {
+    const waId = store.waIdConocido(input.conversationId);
+    const lead = store.getCurrentLead(waId) || store.createLead(waId);
+    const ts = clock.nowISO();
+    const enPausa = store.isPaused(lead);
+    const texto = String(input.text || '').trim();
+    const alInstante = lead.last_inbound_at && Date.parse(ts) - Date.parse(lead.last_inbound_at) < ECHO_AUTOMATICO_MS;
+    // En una charla que ya lleva una persona, contestar rápido es normal.
+    const automatico = Boolean(input.esTexto && texto) && ((!enPausa && alInstante) || store.esTextoAutomatico(texto));
+    const nuevo = store.insertEcho({
+      waId, leadId: lead.id, waMessageId: input.messageId || `echo.${crypto.randomUUID()}`,
+      body: texto || '[mensaje sin texto]', type: automatico ? 'auto' : 'echo',
+    });
+    if (!nuevo || automatico) return { waId, pausado: false, automatico: nuevo && automatico };
+    const horas = config.pausaHumana?.horas;
+    if (!horas) return { waId, pausado: false, automatico: false };
+    store.updateLead(lead.id, { paused_until: new Date(Date.parse(ts) + horas * 3600000).toISOString(), last_outbound_at: ts });
+    if (!enPausa) store.addEvent(lead.id, 'human_takeover', { horas });
+    return { waId, pausado: true, automatico: false };
+  });
+}
+
+function cerrarEnSilencio(waId, lead, pendientes, store) {
+  store.commitTurn({ waId, leadId: lead.id, inboundIds: pendientes.map((m) => m.id), replyText: null });
+  return { messages: [], actions: [], state: buildState(lead), meta: { leadId: lead.id, outboundId: null } };
+}
+
 // ─── Turno ───────────────────────────────────────────────────────────────────
 
 // Responde los mensajes pendientes de un número en un solo turno. Deja la
@@ -362,6 +400,10 @@ async function turno(waId, deps = {}, vuelta = 1) {
   const pendientes = store.pendingInbound(waId);
   let lead = store.getCurrentLead(waId);
   if (!pendientes.length) return { messages: [], actions: [], state: buildState(lead), meta: { leadId: lead?.id || null, outboundId: null } };
+
+  // Una persona del equipo está atendiendo: los mensajes quedan en el historial
+  // pero el agente no contesta ni deriva.
+  if (store.isPaused(lead)) return cerrarEnSilencio(waId, lead, pendientes, store);
 
   lead = await campanas.resolveLeadCampaign(lead, { store, resolveAd });
 
@@ -382,6 +424,10 @@ async function turno(waId, deps = {}, vuelta = 1) {
     texto = await onLlmError(e, { lead, pendientes });
     if (texto == null) return null;
   }
+
+  // Una persona contestó mientras Claude pensaba: la respuesta no sale.
+  const actual = store.getCurrentLead(waId);
+  if (store.isPaused(actual)) return cerrarEnSilencio(waId, actual, pendientes, store);
 
   // Entraron mensajes mientras Claude respondía: esa respuesta ya quedó vieja
   // (repetiría la pregunta). Se descarta y se responde todo junto.
@@ -421,6 +467,6 @@ async function tick(conversationId, now, { store = repo } = {}) {
 }
 
 module.exports = {
-  ingest, processPending, handleMessage, tick, buildState, avisoPayload,
+  ingest, registerEcho, processPending, handleMessage, tick, buildState, avisoPayload,
   extractTags, cleanTags, applyGuardarDatos, applyBuscarPropiedades, buildContext, toApiMessages,
 };

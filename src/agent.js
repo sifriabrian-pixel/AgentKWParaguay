@@ -127,6 +127,11 @@ async function processTurn(waId) {
   const { leadId, outboundId } = out.meta;
   if (!texto) return true;
   await esperarEscribiendo(waId, texto);
+  // Última verificación: una persona pudo contestar durante la espera.
+  if (repo.isPaused(repo.getCurrentLead(waId))) {
+    repo.markOutbound(outboundId, 'cancelado');
+    return true;
+  }
   try {
     const res = await whatsapp.sendMessage(waId, texto);
     repo.markOutbound(outboundId, 'enviado', res?.messages?.[0]?.id || null);
@@ -162,6 +167,7 @@ async function esperarSilencio(waId) {
 // "Escribiendo…" en el WhatsApp del cliente mientras se arma la respuesta.
 // Va sobre el último mensaje pendiente. Si falla no frena nada.
 function mostrarEscribiendo(waId) {
+  if (repo.isPaused(repo.getCurrentLead(waId))) return; // atiende una persona
   const pendientes = repo.pendingInbound(waId);
   const ultimo = pendientes[pendientes.length - 1];
   if (!ultimo?.wa_message_id) return;
