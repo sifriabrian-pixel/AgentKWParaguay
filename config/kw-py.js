@@ -23,7 +23,14 @@ module.exports = {
   // Cuando una persona del equipo contesta desde el celular (WhatsApp Business),
   // el agente se calla en esa conversación. La pausa se cuenta desde el último
   // mensaje de la persona: cada mensaje nuevo la renueva.
-  pausaHumana: { horas: 24 },
+  // textosAutomaticos: mensajes que manda sola la app (ausencia, bienvenida). No
+  // pausan nunca, aunque lleguen tarde. Si KW cambia el texto en la app, sumarlo acá.
+  pausaHumana: {
+    horas: 24,
+    textosAutomaticos: [
+      'En este momento no podemos responder, pero lo haremos lo antes posible en el horario habitual ✨\nMuchas gracias!',
+    ],
+  },
 
   pruebas: { reiniciar: '#reiniciar' },
 

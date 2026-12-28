@@ -76,6 +76,21 @@ test('la respuesta automática de la app no pausa; tampoco una reacción', async
   assert.equal(repo.isPaused(repo.getCurrentLead(wa)), false);
 });
 
+test('el mensaje de ausencia conocido no pausa aunque llegue horas después, y el agente sigue atendiendo', async () => {
+  const wa = nuevo();
+  await charla(wa);
+  envejecer(wa, 5 * 3600);
+  equipo(wa, 'En este momento no podemos responder, pero lo haremos lo antes posible en el horario habitual ✨\nMuchas gracias!');
+  assert.equal(repo.isPaused(repo.getCurrentLead(wa)), false);
+  h.fakeClaude(h.toolThenText({}, 'Claro, te cuento.'));
+  entra(wa, 'Me interesa el monoambiente');
+  await agent.idle();
+  assert.equal(salientes(wa).at(-1).body, 'Claro, te cuento.');
+  envejecer(wa);
+  equipo(wa, 'En este momento no podemos responder, te llamo a las 15');
+  assert.equal(repo.isPaused(repo.getCurrentLead(wa)), true);
+});
+
 test('un saludo rápido de una persona no vuelve automáticos los saludos iguales en otros chats', async () => {
   const a = nuevo(); const b = nuevo();
   await charla(a); await charla(b);

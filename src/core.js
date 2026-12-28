@@ -362,6 +362,12 @@ function ingest(input, { store = repo } = {}) {
 // (bienvenida o ausencia de WhatsApp Business), no una persona.
 const ECHO_AUTOMATICO_MS = 10 * 1000;
 
+// La app también puede mandarlo tarde (p. ej. cuando el cliente vuelve a abrir el
+// chat): los textos cargados en config se reconocen siempre, sin mirar mayúsculas,
+// tildes, emojis ni puntuación.
+const normalizarEcho = (t) => String(t || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const TEXTOS_AUTOMATICOS = new Set((config.pausaHumana?.textosAutomaticos || []).map(normalizarEcho));
+
 // Alguien escribió desde la app de WhatsApp Business con el número de KW: el
 // agente se calla en esa conversación (config.pausaHumana.horas).
 function registerEcho(input, { store = repo } = {}) {
@@ -373,7 +379,7 @@ function registerEcho(input, { store = repo } = {}) {
     const texto = String(input.text || '').trim();
     const alInstante = lead.last_inbound_at && Date.parse(ts) - Date.parse(lead.last_inbound_at) < ECHO_AUTOMATICO_MS;
     // En una charla que ya lleva una persona, contestar rápido es normal.
-    const automatico = Boolean(input.esTexto && texto) && ((!enPausa && alInstante) || store.esTextoAutomatico(texto));
+    const automatico = Boolean(input.esTexto && texto) && ((!enPausa && alInstante) || TEXTOS_AUTOMATICOS.has(normalizarEcho(texto)) || store.esTextoAutomatico(texto));
     const nuevo = store.insertEcho({
       waId, leadId: lead.id, waMessageId: input.messageId || `echo.${crypto.randomUUID()}`,
       body: texto || '[mensaje sin texto]', type: automatico ? 'auto' : 'echo',
