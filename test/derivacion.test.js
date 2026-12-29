@@ -7,6 +7,7 @@ const repo = require('../src/repo');
 const agent = require('../src/agent');
 const webhook = require('../src/webhook');
 const whatsapp = require('../src/whatsapp');
+const { prometeAsesor } = require('../src/core');
 const { createTestAdapter } = require('../src/test-adapter');
 
 const ANA = { id: 'ana', nombre: 'Ana', whatsapp: '595981000201', activa: true, flujos: ['compra', 'alquiler'], zonas: [], proyectos: [] };
@@ -83,23 +84,49 @@ test('se deriva una sola vez aunque el LLM repita el tag', async () => {
   assert.equal(adapter.actions.filter((a) => a.type === 'notify_advisor').length, 1);
 });
 
-test('tag de cierre sin los datos requeridos: no deriva; al completarlos sí, sin esperar otro tag', async () => {
+test('KW A03: si el agente cierra o promete un asesor, se deriva aunque falten datos y el aviso dice cuáles', async () => {
   equipo();
   const adapter = createTestAdapter();
-  const wa = lead();
   h.fakeClaude(h.toolThenText({ flujo: 'compra', datos: { tipo: 'casa', zona: 'Luque' } }, 'Le paso con un asesor. [HANDOFF_COMPRADOR]'));
-  const primero = await adapter.handleMessage(msg(wa, 'casa en Luque'));
-  assert.equal(avisos(primero).length, 0);
-  assert.equal(primero.state.derived, false);
-  const bloqueo = repo.events(primero.state.leadId).find((e) => e.type === 'handoff_blocked');
-  assert.deepEqual(bloqueo.payload.faltantes, ['presupuesto']);
+  const conTag = await adapter.handleMessage(msg(lead(), 'casa en Luque'));
+  assert.equal(avisos(conTag).length, 1);
+  assert.equal(avisos(conTag)[0].payload.motivo, 'Lead sin calificar (falta: presupuesto)');
+  assert.equal(conTag.state.derived, true);
 
-  // El turno siguiente le avisa al LLM qué falta.
-  const calls = h.fakeClaude(h.toolThenText({ datos: { presupuesto: 90000, moneda: 'USD' } }, 'Perfecto.'));
-  const segundo = await adapter.handleMessage(msg(wa, 'hasta 90 mil dólares'));
-  assert.match(calls[0].system[1].text, /Datos que faltan para pasar la consulta a un asesor: presupuesto/);
-  assert.equal(avisos(segundo).length, 1);
-  assert.equal(avisos(segundo)[0].payload.motivo, 'Lead calificado');
+  h.fakeClaude(h.toolThenText({ flujo: 'compra', datos: { tipo: 'casa' } }, 'Un asesor te va a escribir por acá. ¿Me decís tu nombre?'));
+  assert.equal(avisos(await adapter.handleMessage(msg(lead(), 'quiero verla'))).length, 1);
+});
+
+test('KW A03: qué cuenta como promesa de asesor', () => {
+  for (const t of [
+    'Un asesor de Keller Williams te va a contactar por este medio.', 'Le paso tu consulta a un asesor de Keller Williams que tiene la info.',
+    'Te paso tu consulta a un asesor.', 'Ya le avisé al asesor que te interesa.', 'La ficha te la va a pasar un asesor. Un asesor te va a pasar todo.',
+    'Le voy a pedir la info a un asesor para que te la pase.', 'Le pido al asesor la ficha completa.', 'Un asesor se va a comunicar con vos.',
+    'El asesor te explica bien las formas de pago, ya lo dejé anotado.', 'La ficha no dice nada, así que eso te lo responde el asesor.', 'La visita la coordina con vos un asesor de Keller Williams. ¿Me decís tu nombre?',
+  ]) assert.equal(prometeAsesor(t), true, t);
+  for (const t of [
+    'El asesor te confirma la disponibilidad y los demás detalles.', 'Un asesor te va a confirmar la disponibilidad.', '¿Querés que le pase tu consulta a un asesor?',
+    'Para pasarle tu consulta a un asesor, ¿me decís tu nombre?', 'Decime tu nombre y te paso con un asesor.', '¿Me decís tu nombre así le paso tu consulta?',
+    'Para que el asesor te acerque opciones que se ajusten, ¿con qué presupuesto contás?', '😊 Claro, te paso la info 👇', '⭐ Quiero ser asesor',
+    'Ofrece capacitación para que cada asesor crezca en su carrera.',
+  ]) assert.equal(prometeAsesor(t), false, t);
+});
+
+test('KW A03: un postulante descalificado no se deriva aunque el agente lo prometa', async () => {
+  equipo();
+  const adapter = createTestAdapter();
+  h.fakeClaude(h.toolThenText({ flujo: 'reclutamiento', datos: { ciudad: 'Luque', descalificado: true } }, 'El equipo te va a contactar. [AGENDA_ENTREVISTA]'));
+  assert.equal(avisos(await adapter.handleMessage(msg(lead(), 'hola'))).length, 0);
+});
+
+test('KW A06: un colega se deriva en el momento, etiquetado; desde un anuncio va al equipo de ese anuncio', async () => {
+  equipo({ asesores: [...LIVING, ...INNOVARTE] });
+  const adapter = createTestAdapter({ ads: { 'AD-COL': { campaign_name: 'x', ad_account_id: config.equipos.living.cuentas[0] } } });
+  h.fakeClaude(h.toolThenText({ datos: { colega: true } }, 'Perfecto 🙌'));
+  const p = avisos(await adapter.handleMessage({ ...msg(lead(), 'Es para un cliente'), metadata: { referral: { source_id: 'AD-COL', source_type: 'ad' } } }))[0].payload;
+  assert.equal(p.params.motivo, 'Colega: consulta por un cliente suyo');
+  assert.match(p.params.resumen, /colega/);
+  assert.equal(p.to, LIVING[0].whatsapp);
 });
 
 test('datos completos sin tag de cierre: todavía no deriva', async () => {

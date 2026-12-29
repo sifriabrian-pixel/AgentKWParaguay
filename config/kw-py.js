@@ -60,6 +60,13 @@ module.exports = {
       '120253416366360512': '2162148449212724', // Charles de Gaulle Monoambiente
       '120253453252900512': '2162631190916570', // 2 dorm Charles de Gaulle
     },
+    // Mensaje prellenado de cada anuncio (texto → ID de anuncio). A veces Meta no
+    // manda el dato del anuncio: si el mensaje es este, el lead vino de ahí.
+    // Cada anuncio nuevo necesita un texto distinto, y sumarlo acá.
+    textosPrellenados: {
+      'Hola! Me interesa el monoambiente en Charles de Gaulle c/ Eulogio Estigarribia': '120253416366360512',
+      'Hola! Me interesa el depto 2 dorm en Charles de Gaulle y Eulogio Estigarribia': '120253453252900512',
+    },
   },
 
   // A quién se derivan los leads (ver src/ruteo.js). Planilla "Plantilla de
@@ -109,9 +116,17 @@ module.exports = {
   // Aviso de protección de datos (se conserva de Impacta). URL de la política pendiente de KW.
   privacidad: { url: '[PENDIENTE]' },
 
-  // Catálogo de propiedades que el agente puede ofrecer. Por ahora, 10 fichas
-  // de prueba y las 2 de los anuncios activos, tomadas de kwparaguay.kw.com (todas en venta).
-  catalogo: { archivo: 'catalogo/kw-py-prueba.json' },
+  // Catálogo de propiedades que el agente puede ofrecer: planilla "Inventario KW
+  // Paraguay" (de Miguel Meza, se actualiza sola cada 6 horas; ver src/inventario.js).
+  // archivo: fichas cargadas a mano, solo para tests, el primer arranque y las fijas.
+  // fijas: ids de propiedades con anuncio activo que faltan en la planilla. SACAR
+  // cuando KW confirme si el 2 dormitorios de Charles de Gaulle sigue disponible.
+  catalogo: {
+    planilla: 'https://docs.google.com/spreadsheets/d/1Fd89S2apV-OziNaHD69HYzIou7opjpjMhJV0F4yu8Pk/export?format=csv',
+    cadaMinutos: 60,
+    archivo: 'catalogo/kw-py-prueba.json',
+    fijas: ['2162631190916570'],
+  },
 
   // Preguntas frecuentes: KW todavía no pasó el contenido.
   // Formato: { pregunta, respuesta }

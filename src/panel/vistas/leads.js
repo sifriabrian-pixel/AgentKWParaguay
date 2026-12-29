@@ -88,6 +88,8 @@ function tagMarca(l) {
   return m ? `<span class="tag ${m[2]}">${m[1]}</span>` : '';
 }
 
+const tagColega = (l) => (l.colega ? '<span class="tag">Colega</span>' : '');
+
 // ── Filtros (del lado del servidor) ──────────────────────────────────────
 
 function leerFiltros(params) {
@@ -260,7 +262,7 @@ function renderDrawer(cliente, l, volver, asesores, rol) {
       <div>
         <h2>${esc(l.nombre || 'Sin nombre')}</h2>
         <div class="item-s"><a href="https://wa.me/${esc(l.numero)}" target="_blank" rel="noopener">+${esc(l.numero)}</a> · ${esc(l.operacion)} · ${esc(l.zona)}</div>
-        <div style="margin-top:6px;display:flex;gap:4px;flex-wrap:wrap">${tagEtapa(l)} ${tagMarca(l)}</div>
+        <div style="margin-top:6px;display:flex;gap:4px;flex-wrap:wrap">${tagEtapa(l)} ${tagMarca(l)}${tagColega(l)}</div>
       </div>
       <a class="d-cerrar" href="${esc(volver)}" aria-label="Cerrar">×</a>
     </div>
@@ -325,7 +327,7 @@ function renderKanban(filas, urlCon, rol) {
         <div class="kb-s">${esc(detalle)}</div>
         ${asesor ? `<div class="kb-s">👤 ${esc(asesor)}</div>` : ''}
         ${l.origen ? `<div class="kb-s kb-anuncio" title="Vino de un anuncio de Meta">📣 ${esc(tituloAnuncio(l))}</div>` : ''}
-        <div class="kb-tags">${rol === 'admin' ? badgeEspera(l, ahora) : ''}${tagMarca(l)}${l.fueraCobertura && !l.derivado ? '<span class="tag">Fuera de cobertura</span>' : ''}${l.nota ? `<span class="tag" title="${esc(l.nota)}">📝</span>` : ''}</div>
+        <div class="kb-tags">${rol === 'admin' ? badgeEspera(l, ahora) : ''}${tagMarca(l)}${tagColega(l)}${l.fueraCobertura && !l.derivado ? '<span class="tag">Fuera de cobertura</span>' : ''}${l.nota ? `<span class="tag" title="${esc(l.nota)}">📝</span>` : ''}</div>
       </a>`;
     }).join('');
     const resto = items.length - MAX_POR_COLUMNA;

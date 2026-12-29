@@ -18,7 +18,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function start() {
   const proc = spawn(process.execPath, ['-r', './test/e2e/fake-claude-preload.js', 'index.js'], {
     cwd: ROOT,
-    env: { ...process.env, PORT, DB_PATH, WHATSAPP_DRY_RUN: '1', WHATSAPP_VERIFY_TOKEN: 'v', ANTHROPIC_API_KEY: 'fake', WHATSAPP_APP_SECRET: '', META_SYSTEM_TOKEN: '' },
+    env: { ...process.env, PORT, DB_PATH, WHATSAPP_DRY_RUN: '1', WHATSAPP_VERIFY_TOKEN: 'v', ANTHROPIC_API_KEY: 'fake', WHATSAPP_APP_SECRET: '', META_SYSTEM_TOKEN: '', INVENTARIO_URL: '' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   proc.stdout.on('data', (d) => process.stdout.write(`   [srv] ${d}`));

@@ -58,7 +58,10 @@ function elegirDestino(lead, store) {
     const organico = fijo('organico');
     if (organico) return { persona: organico, regla: 'organico' };
   }
-  if (lead.flujo && lead.flujo !== 'reclutamiento') {
+  // Vino de un anuncio y se deriva antes de saber si compra o alquila: va igual al
+  // equipo del anuncio. (derivar_oficina sin flujo es para la oficina.)
+  const flujo = lead.flujo || (deAnuncio && !lead.datos?.derivar_oficina ? 'compra' : null);
+  if (flujo && flujo !== 'reclutamiento') {
     const tieneEquipos = Object.keys(config.equipos || {}).length > 0;
     const anuncio = store.anuncioDe ? store.anuncioDe(lead.wa_id) : lead;
     const equipo = tieneEquipos ? equipoDe(anuncio || lead) : null;
@@ -66,9 +69,9 @@ function elegirDestino(lead, store) {
       const respaldo = fijo('organico');
       if (respaldo) return { persona: respaldo, regla: 'origen_no_identificado' };
     }
-    const grupo = asesoresDe(lead.flujo, equipo);
+    const grupo = asesoresDe(flujo, equipo);
     if (grupo.length) {
-      const pool = equipo ? `equipo:${equipo}` : lead.flujo;
+      const pool = equipo ? `equipo:${equipo}` : flujo;
       const a = grupo[store.nextTurn(pool) % grupo.length];
       return { persona: { id: a.id, nombre: a.nombre, whatsapp: digitos(a.whatsapp), rol: 'asesor', equipo }, regla: equipo ? 'equipo' : 'flujo' };
     }
@@ -120,6 +123,7 @@ function resumen(d) {
   const prop = d.propiedad_id ? catalogo.get(d.propiedad_id) : null;
   const partes = [
     prop && `Consulta por ${prop.tipo} en ${[prop.barrio, prop.ciudad].filter(Boolean).join(', ')} (${prop.url})`,
+    d.colega && 'Es un colega que consulta por un cliente',
     d.proposito && `Busca para ${d.proposito === 'inversion' ? 'inversión' : 'vivir'}`,
     d.observacion,
   ];

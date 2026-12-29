@@ -69,6 +69,44 @@ function sanitizeDatos(datos) {
   return limpio;
 }
 
+// Anuncio que corresponde a un mensaje prellenado, cuando Meta no mandó el dato.
+const PRELLENADOS = Object.entries(config.campanas.textosPrellenados || {});
+function referralPorTexto(texto) {
+  const t = normalizarEcho(texto);
+  const hallado = t && PRELLENADOS.find(([prellenado]) => t.includes(normalizarEcho(prellenado)));
+  return hallado ? { source_id: hallado[1], source_type: 'ad', inferido: true } : null;
+}
+
+// El último anuncio distinto del original desde el que volvió a escribir, mientras
+// no haya quedado claro por qué propiedad consulta después de eso.
+function anuncioNuevo(lead, store) {
+  const eventos = store.events ? store.events(lead.id) : [];
+  const i = eventos.map((e) => e.type).lastIndexOf('referral_repeat');
+  if (i < 0 || eventos.slice(i).some((e) => e.type === 'propiedad_consultada')) return null;
+  return eventos[i].payload;
+}
+
+const fichaDeAnuncio = (adId) => catalogo.get(config.campanas.propiedadPorAnuncio?.[String(adId || '')] || '');
+const precioDe = (p) => (p.precio ? `${p.moneda} ${p.precio}` : 'precio a confirmar por el asesor');
+
+// ¿El mensaje le asegura al cliente que un asesor lo va a contactar? KW: toda
+// promesa de asesor es una derivación. No cuentan las preguntas ("¿te paso con un
+// asesor?"), lo condicionado a un dato ("decime tu nombre y te paso...") ni la
+// frase de las fichas ("el asesor te confirma la disponibilidad").
+const QUIEN = '(?:asesor(?:a|es)?|persona del equipo|responsable|equipo)';
+const PROMESAS = [
+  new RegExp(`${QUIEN}\\b[^.!?\\n]*\\b(?:va|van) a (?:contactar|escribir|llamar|comunicar|pasar|mandar|enviar|buscar|asesorar|ayudar|responder|explicar|contar)`, 'i'),
+  new RegExp(`${QUIEN}\\b[^.!?\\n]*\\b(?:se (?:va|van) a comunicar|(?:te|le|lo|la) (?:contactar[áa]|escribir[áa]|llamar[áa]))`, 'i'),
+  /\b(?:te|le|ya le|ya) (?:paso|pas[ée]) (?:(?:tu|su) (?:consulta|contacto|pregunta)|con (?:un|una|el|la) (?:asesor|persona))/i,
+  new RegExp(`\\ble (?:pido|voy a pedir|ped[íi]|aviso|avis[ée])\\b[^.!?\\n]*\\ba(?:l| un| una) ${QUIEN}|\\ble (?:pido|voy a pedir|ped[íi]|aviso|avis[ée]) a(?:l| un| una) ${QUIEN}`, 'i'),
+  // "El asesor te explica las formas de pago", "la visita la coordina un asesor"
+  new RegExp(`${QUIEN}\\b[^.!?\\n]*\\b(?:te|le) (?:lo |la |las |los )?(?:explica|responde|coordina)\\b|\\b(?:explica|responde|coordina)\\b[^.!?\\n]*\\b(?:un|una|el|la) ${QUIEN}\\b`, 'i'),
+];
+const CONDICION = /\b(?:dec[ií]me|d[ií]game|pas[áa]me|contame|cu[ée]nteme|cuando|apenas|si me|si quer[ée]s|si quiere|una vez que|antes de|necesito)\b/i;
+function prometeAsesor(texto) {
+  return String(texto || '').split(/(?<=[.!?\n])\s*/).some((f) => !/\?\s*$/.test(f) && !CONDICION.test(f) && PROMESAS.some((re) => re.test(f)));
+}
+
 function applyGuardarDatos(waId, input, store = repo) {
   const cambios = [];
 
@@ -152,7 +190,7 @@ function applyBuscarPropiedades(waId, input, store = repo) {
   const lead = store.getCurrentLead(waId);
   store.addEvent(lead.id, 'propiedades_buscadas', { filtros, total: res.total, ids: res.propiedades.map((p) => p.id) });
   if (res.total === 0) {
-    return `Sin resultados en el catálogo para ${JSON.stringify(filtros)}. No invente opciones: diga que un asesor va a buscar alternativas y siga con el flujo.${res.nota ? ` Nota: ${res.nota}` : ''}`;
+    return `Sin resultados en el catálogo para ${JSON.stringify(filtros)}. No invente opciones: diga que ahora no tiene una publicada así y siga con el flujo (si ya tiene todos los datos, cierre y cuéntele que un asesor le va a buscar opciones).${res.nota ? ` Nota: ${res.nota}` : ''}`;
   }
   return JSON.stringify(res);
 }
@@ -174,7 +212,9 @@ function buildContext(lead, store = repo) {
   lineas.push(`- Flujo actual: ${lead.flujo || 'sin definir'}`);
 
   if (lead.source === 'ctwa') {
-    const r = lead.referral || {};
+    const otro = anuncioNuevo(lead, store);
+    const r = otro || lead.referral || {};
+    if (otro) lineas.push('- El cliente volvió a escribir desde OTRO anuncio, distinto del primero: atienda la consulta por este último.');
     const textoAnuncio = [r.headline, r.body].filter(Boolean).join(' — ');
     if (lead.campaign_status === 'ok' && lead.campaign_flujo) {
       const zona = lead.campaign_zona ? `, zona/proyecto: ${lead.campaign_zona}` : '';
@@ -182,11 +222,12 @@ function buildContext(lead, store = repo) {
     } else {
       lineas.push('- Llegó desde un anuncio de Meta. Detecte el flujo conversando.');
     }
-    const ficha = lead.datos.propiedad_id ? null : catalogo.get(config.campanas.propiedadPorAnuncio?.[String(lead.ad_id || '')] || '');
+    const propiaDelAnuncio = fichaDeAnuncio(otro ? otro.source_id : lead.ad_id);
+    const ficha = lead.datos.propiedad_id && (!otro || propiaDelAnuncio?.id === lead.datos.propiedad_id) ? null : propiaDelAnuncio;
     if (ficha) {
       lineas.push(`- El anuncio promociona esta propiedad del catálogo (trátelo como CONSULTA POR UNA PROPIEDAD PUNTUAL, salvo que el cliente pregunte por otra cosa; si es esta, guarde propiedad_id = ${ficha.id}). Ficha oficial:`);
-      lineas.push(`  ${JSON.stringify({ operacion: ficha.operacion, tipo: ficha.tipo, barrio: ficha.barrio, ciudad: ficha.ciudad, direccion: ficha.direccion, dormitorios: ficha.dormitorios || undefined, banos: ficha.banos, superficie_m2: ficha.superficie_m2, precio: ficha.precio, moneda: ficha.moneda, url: ficha.url, resumen: ficha.resumen, descripcion: ficha.descripcion })}`);
-    } else if (textoAnuncio && !lead.datos.propiedad_id) {
+      lineas.push(`  ${JSON.stringify({ operacion: ficha.operacion, tipo: ficha.tipo, barrio: ficha.barrio, ciudad: ficha.ciudad, direccion: ficha.direccion, dormitorios: ficha.dormitorios || undefined, banos: ficha.banos, superficie_m2: ficha.superficie_m2, precio: ficha.precio || 'a confirmar por el asesor', moneda: ficha.moneda, url: ficha.url, resumen: ficha.resumen, descripcion: ficha.descripcion })}`);
+    } else if (textoAnuncio && (otro || !lead.datos.propiedad_id)) {
       lineas.push(`- Texto del anuncio: "${textoAnuncio.slice(0, 300)}" (si habla de una propiedad puntual, trátelo como CONSULTA POR UNA PROPIEDAD PUNTUAL; sirve solo para saber de qué propiedad habla el cliente, no como fuente de datos)`);
     }
   } else {
@@ -196,7 +237,7 @@ function buildContext(lead, store = repo) {
   if (lead.datos.propiedad_id) {
     const prop = catalogo.get(lead.datos.propiedad_id);
     if (prop) {
-      lineas.push(`- Consulta por esta propiedad: ${prop.tipo} en ${[prop.barrio, prop.ciudad].filter(Boolean).join(', ')}, ${prop.moneda} ${prop.precio} (${prop.url}).`);
+      lineas.push(`- Consulta por esta propiedad: ${prop.tipo} en ${[prop.barrio, prop.ciudad].filter(Boolean).join(', ')}, ${precioDe(prop)} (${prop.url}).`);
       if (prop.descripcion) lineas.push(`  Descripción completa de la ficha (use esto para responder dudas):\n  ${prop.descripcion.replace(/\n/g, '\n  ')}`);
     }
   }
@@ -208,7 +249,7 @@ function buildContext(lead, store = repo) {
   }
   if (lead.derived_at) {
     lineas.push('- Este lead YA fue derivado a un asesor.');
-  } else if (lead.flujo) {
+  } else if (lead.flujo && !lead.datos.colega) {
     const { faltantes } = calificacion(lead.flujo, lead.datos);
     if (faltantes.length) lineas.push(`- Datos que faltan para pasar la consulta a un asesor: ${faltantes.join(', ')}. No cierre ni diga que le pasa la consulta hasta tenerlos (salvo que pida hablar con una persona).`);
   }
@@ -283,20 +324,26 @@ function handoffActions(lead, tags) {
 
 // ─── Derivación ──────────────────────────────────────────────────────────────
 
+const NOMBRE_DATO = { propiedad_id: 'propiedad', operacion: 'operación', entrevistaConfirmada: 'confirmar entrevista' };
+
 // Decide si el lead se deriva en este turno y a quién. Se deriva una sola vez:
-//   - el LLM cerró el flujo (tag, en este turno o antes) y están los datos requeridos
+//   - el agente cerró el flujo (tag) o le prometió un asesor en el mensaje: aunque
+//     falten datos (KW, A03). Un postulante descalificado no se deriva nunca.
+//   - es un colega que consulta por un cliente: en el momento (KW, A06)
 //   - pidió hablar con una persona: se deriva en el momento, aunque falten datos
 //   - consulta sin flujo marcada para la oficina (derivar_oficina)
 // Devuelve la acción notify_advisor, o nada. Enviar el aviso es del adapter.
-function derivar(lead, tags, store) {
+function derivar(lead, tags, store, texto = '') {
   if (lead.derived_at) return [];
   const eventos = store.events(lead.id);
   const { qualified, faltantes } = calificacion(lead.flujo, lead.datos);
   const pideHumano = lead.datos.pide_humano === true;
   const paraOficina = lead.datos.derivar_oficina === true && !lead.flujo;
-  const cerro = eventos.some((e) => e.type === 'llm_tag' && esTagDeDerivacion(e.payload.tag));
+  const colega = lead.datos.colega === true && lead.flujo !== 'reclutamiento';
+  const descalificado = lead.flujo === 'reclutamiento' && lead.datos.descalificado === true;
+  const cerro = prometeAsesor(texto) || eventos.some((e) => e.type === 'llm_tag' && esTagDeDerivacion(e.payload.tag));
 
-  if (!pideHumano && !paraOficina && !(cerro && qualified)) {
+  if (!pideHumano && !paraOficina && !colega && !(cerro && !descalificado)) {
     if (tags.some(esTagDeDerivacion)) store.addEvent(lead.id, 'handoff_blocked', { faltantes });
     return [];
   }
@@ -308,7 +355,9 @@ function derivar(lead, tags, store) {
   }
 
   let motivo = 'Lead calificado';
-  if (pideHumano) motivo = qualified ? 'Pidió hablar con una persona' : 'Pidió hablar con una persona (sin calificar)';
+  if (!qualified) motivo = faltantes.length ? `Lead sin calificar (falta: ${faltantes.map((f) => NOMBRE_DATO[f] || f).join(', ')})` : 'Lead sin calificar';
+  if (colega) motivo = 'Colega: consulta por un cliente suyo';
+  else if (pideHumano) motivo = qualified ? 'Pidió hablar con una persona' : 'Pidió hablar con una persona (sin calificar)';
   else if (paraOficina) motivo = 'Consulta para la oficina';
 
   const { persona, regla } = destino;
@@ -339,7 +388,7 @@ function ingest(input, { store = repo } = {}) {
   return clock.run(input.now, () => {
     const waId = input.conversationId;
     const metadata = input.metadata || {};
-    const lead = store.captureInbound(waId, metadata.profileName || null, referralOf(metadata));
+    const lead = store.captureInbound(waId, metadata.profileName || null, referralOf(metadata) || referralPorTexto(input.text));
 
     const adjunto = (input.attachments || [])[0] || null;
     if (input.text == null && !adjunto) return { lead, nuevo: false };
@@ -451,7 +500,7 @@ async function turno(waId, deps = {}, vuelta = 1) {
 
   for (const tag of tags) store.addEvent(lead.id, 'llm_tag', { tag });
   actions.push(...handoffActions(lead, tags));
-  actions.push(...derivar(lead, tags, store));
+  actions.push(...derivar(lead, tags, store, texto));
   lead = store.getCurrentLead(waId);
 
   const outboundId = store.commitTurn({ waId, leadId: lead.id, inboundIds: pendientes.map((m) => m.id), replyText: texto, tags });
@@ -480,5 +529,5 @@ async function tick(conversationId, now, { store = repo } = {}) {
 
 module.exports = {
   ingest, registerEcho, processPending, handleMessage, tick, buildState, avisoPayload,
-  extractTags, cleanTags, applyGuardarDatos, applyBuscarPropiedades, buildContext, toApiMessages,
+  prometeAsesor, extractTags, cleanTags, applyGuardarDatos, applyBuscarPropiedades, buildContext, toApiMessages,
 };

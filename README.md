@@ -12,6 +12,7 @@ Agente de WhatsApp (Cloud API + Claude) para Keller Williams Paraguay. Es un clo
 | `src/webhook.js` | Guarda referral y mensaje en la base **antes** de procesar (vía `core.ingest`) |
 | `src/core.js` | Lógica del turno, sin transporte: Claude, `guardar_datos`, contexto. Devuelve `{ messages, actions, state }`; nunca envía nada |
 | `src/agent.js` | Adapter de WhatsApp: cola por número, reintentos, envío y ejecución de las acciones del core |
+| `src/inventario.js` | Lee la planilla de propiedades de KW cada hora y la valida; si falla, sigue la última versión buena (`INVENTARIO_URL` la cambia o, vacía, la apaga) |
 | `src/test-adapter.js` | Adapter de test (QA): core real sobre SQLite en memoria; registra las acciones sin ejecutarlas |
 | `src/calificacion.js` | `state.qualified`: datos capturados vs. `requeridos` de `config/kw-py.js` |
 | `src/ruteo.js` | A quién se deriva cada lead (tabla `asesor_rr` para los turnos) y texto del aviso al asesor |

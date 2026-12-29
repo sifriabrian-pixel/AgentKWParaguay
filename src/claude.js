@@ -31,6 +31,7 @@ const CAMPOS_DATOS = {
   descalificado: { type: 'boolean' },
   pide_humano: { type: 'boolean', description: 'true si pidió explícitamente hablar con una persona' },
   derivar_oficina: { type: 'boolean', description: 'true si la consulta no entra en ningún flujo y la tiene que atender la oficina (por ejemplo, un propietario que quiere alquilar su propiedad)' },
+  colega: { type: 'boolean', description: 'true si es un colega (asesor inmobiliario, otra inmobiliaria) o consulta en nombre de un cliente suyo ("es para un cliente")' },
   propiedad_id: { type: 'string', description: 'id de la propiedad del catálogo por la que consulta (de buscar_propiedades), cuando ya está claro cuál es' },
   observacion: { type: 'string', description: 'contexto útil para el asesor, una oración' },
 };

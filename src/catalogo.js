@@ -1,6 +1,6 @@
-// Catálogo de propiedades: se sincroniza desde el archivo JSON configurado
-// (config.catalogo.archivo) al arrancar, y el agente lo consulta con la
-// herramienta buscar_propiedades.
+// Catálogo de propiedades: lo carga src/inventario.js desde la planilla de KW (o,
+// si no hay planilla, sync() desde config.catalogo.archivo), y el agente lo
+// consulta con la herramienta buscar_propiedades.
 const fs = require('fs');
 const path = require('path');
 const db = require('./db');
@@ -8,12 +8,14 @@ const config = require('../config/kw-py');
 
 const T = config.tenant_id;
 const MAX_RESULTADOS = 3;
+const MAX_DESCRIPCION = 2500; // en los resultados; con propiedad_id el contexto trae la completa
 const TOLERANCIA_PRECIO = 1.1; // se muestran opciones hasta 10% arriba del presupuesto
 
 const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
 
 // Tipos equivalentes al buscar ("departamento" incluye monoambientes, etc.).
 const TIPOS = {
+  depto: ['departamento', 'monoambiente', 'duplex', 'penthouse'],
   departamento: ['departamento', 'monoambiente', 'duplex', 'penthouse'],
   monoambiente: ['monoambiente'],
   casa: ['casa', 'duplex'],
@@ -23,8 +25,7 @@ const TIPOS = {
   'local comercial': ['local comercial'],
 };
 
-// Sube el archivo a la tabla: inserta/actualiza lo que está y desactiva lo que
-// ya no figura. Idempotente: se puede correr en cada arranque.
+// Carga el archivo JSON. Idempotente: se puede correr en cada arranque.
 function sync(archivo = config.catalogo?.archivo) {
   if (!archivo) return 0;
   const ruta = path.isAbsolute(archivo) ? archivo : path.join(__dirname, '..', archivo);
@@ -32,7 +33,13 @@ function sync(archivo = config.catalogo?.archivo) {
     console.warn(`[catalogo] No existe ${archivo}`);
     return 0;
   }
-  const items = JSON.parse(fs.readFileSync(ruta, 'utf8'));
+  const total = cargar(JSON.parse(fs.readFileSync(ruta, 'utf8')));
+  console.log(`[catalogo] ${total} propiedad(es) activas desde ${archivo}`);
+  return total;
+}
+
+// Inserta/actualiza las propiedades recibidas y desactiva las que ya no figuran.
+function cargar(items) {
   const conn = db.get();
   const ts = new Date().toISOString();
   const upsert = conn.prepare(`
@@ -57,8 +64,46 @@ function sync(archivo = config.catalogo?.archivo) {
       });
     }
   })();
-  console.log(`[catalogo] ${items.length} propiedad(es) activas desde ${archivo}`);
   return items.length;
+}
+
+function activas() {
+  return db.get().prepare('SELECT COUNT(*) n FROM propiedades WHERE tenant_id = ? AND activo = 1').get(T).n;
+}
+
+// ─── Búsqueda por zona ───────────────────────────────────────────────────────
+
+// Texto comparable: sin tildes, puntuación ni letras repetidas ("Charles the
+// Gaulle", "Charlles de Gaulle" y "Charles de Gaule" quedan iguales).
+const comparable = (s) => norm(s).replace(/([a-z])\1+/g, '$1').replace(/[^a-z0-9]+/g, ' ').replace(/\bthe\b/g, 'de').trim();
+const VACIAS = new Set(['de', 'del', 'la', 'el', 'los', 'las', 'y', 'e', 'c', 'casi', 'cerca', 'esq', 'esquina', 'entre', 'en', 'con', 'por',
+  'cale', 'av', 'avda', 'avenida', 'dr', 'doctor', 'edificio', 'barrio', 'zona', 'ciudad']); // "cale" = "calle" ya comparable
+const empieza = (texto, frase) => ` ${texto}`.includes(` ${frase}`);
+
+// Cuánto coincide una zona pedida con un texto: 1 si está tal cual; si no, según
+// cuántas palabras aparecen ("Charles de Gaulle Eulogio Estigarribia", dos calles
+// escritas juntas), con un mínimo del 60%.
+function coincide(texto, parte) {
+  if (empieza(texto, parte)) return 1;
+  const palabras = [...new Set(parte.split(' '))].filter((w) => w.length >= 3 && !VACIAS.has(w));
+  if (palabras.length < 2) return palabras.length && empieza(texto, palabras[0]) ? 0.9 : 0;
+  const halladas = palabras.filter((w) => empieza(texto, w)).length;
+  return halladas >= 2 && halladas / palabras.length >= 0.6 ? 0.9 * (halladas / palabras.length) : 0;
+}
+
+// Se queda con las propiedades que mejor coinciden. Un barrio o ciudad que existe
+// en el catálogo se busca solo en la ubicación: "cerca de Recoleta" en una
+// descripción no cuenta.
+function filtrarZona(props, zona) {
+  const partes = norm(zona).split(/[,/]| - /).map(comparable).filter((z) => z.length >= 3);
+  const lugares = new Set(props.flatMap((p) => [comparable(p.barrio), comparable(p.ciudad)]).filter(Boolean));
+  const puntuadas = props.map((p) => {
+    const ubicacion = comparable([p.barrio, p.ciudad, p.direccion].join(' '));
+    const todo = `${ubicacion} ${comparable([p.resumen, p.descripcion].join(' '))}`;
+    return { p, puntos: partes.reduce((n, z) => n + coincide(lugares.has(z) ? ubicacion : todo, z), 0) };
+  });
+  const max = Math.max(0, ...puntuadas.map((x) => x.puntos));
+  return max > 0 ? puntuadas.filter((x) => x.puntos === max).map((x) => x.p) : [];
 }
 
 function get(id) {
@@ -80,15 +125,7 @@ function buscar(filtros = {}) {
 
   // "Cruz del Chaco, Asunción": gana lo que coincide con más partes, así la
   // calle o el edificio pesan más que la ciudad.
-  if (filtros.zona) {
-    const partes = norm(filtros.zona).split(/[,/]| - /).map((s) => s.trim()).filter((s) => s.length >= 3);
-    const puntaje = (p) => {
-      const texto = norm([p.barrio, p.ciudad, p.direccion, p.resumen, p.descripcion].join(' '));
-      return partes.filter((z) => texto.includes(z)).length;
-    };
-    const max = Math.max(0, ...props.map(puntaje));
-    props = max > 0 ? props.filter((p) => puntaje(p) === max) : [];
-  }
+  if (filtros.zona) props = filtrarZona(props, filtros.zona);
 
   if (filtros.dormitorios_min) {
     props = props.filter((p) => p.dormitorios == null || p.dormitorios >= filtros.dormitorios_min);
@@ -104,7 +141,7 @@ function buscar(filtros = {}) {
     }
   }
 
-  props.sort((a, b) => (a.precio || 0) - (b.precio || 0));
+  props.sort((a, b) => (a.precio ?? Infinity) - (b.precio ?? Infinity) || 0);
   return {
     total: props.length,
     propiedades: props.slice(0, MAX_RESULTADOS).map((p) => ({
@@ -112,6 +149,7 @@ function buscar(filtros = {}) {
       operacion: p.operacion,
       tipo: p.tipo,
       ubicacion: [p.barrio, p.ciudad].filter(Boolean).join(', '),
+      direccion: p.direccion,
       dormitorios: p.dormitorios,
       banos: p.banos,
       superficie_m2: p.superficie_m2,
@@ -119,11 +157,11 @@ function buscar(filtros = {}) {
       precio: p.precio,
       moneda: p.moneda,
       resumen: p.resumen,
-      descripcion: p.descripcion,
+      descripcion: p.descripcion && p.descripcion.slice(0, MAX_DESCRIPCION),
       url: p.url,
     })),
     nota: notas.join(' ') || undefined,
   };
 }
 
-module.exports = { sync, buscar, get };
+module.exports = { sync, cargar, activas, buscar, get };

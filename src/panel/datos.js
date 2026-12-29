@@ -102,6 +102,7 @@ function datosLegibles(d) {
   if (d.descalificado === true) poner('descalificado', 'sí');
   if (d.pide_humano === true) poner('pidió hablar con una persona', 'sí');
   if (d.derivar_oficina === true) poner('para la oficina', 'sí');
+  if (d.colega === true) poner('colega', 'sí, consulta por un cliente');
   poner('observación', d.observacion);
   return out;
 }
@@ -187,11 +188,14 @@ function cargar(cliente) {
     let motivo = null;
     if (d.pide_humano === true) { calificado = true; motivo = 'Pidió hablar con una persona'; }
     else if (d.derivar_oficina === true && !flujo) { calificado = true; motivo = 'Consulta para la oficina'; }
+    else if (d.colega === true) { calificado = true; motivo = 'Colega: consulta por un cliente suyo'; }
+    else if (derivadoReg && !cal.qualified) motivo = 'Se le prometió un asesor (faltan datos)';
     else if (calificado) motivo = d.propiedad_id ? 'Consultó por una propiedad y dejó sus datos' : 'Tiene los datos para pasar a un asesor';
 
     leads.push({
       numero,
       nombre: d.nombre || lead.nombre_perfil || '',
+      colega: grupo.some((l) => l.datos.colega === true),
       flujo: FLUJO_PANEL[flujo] || null,
       datos: datosLegibles(d),
       prioridad: lead.panel_prioridad || null,
