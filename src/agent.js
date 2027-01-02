@@ -11,6 +11,7 @@
 const repo = require('./repo');
 const whatsapp = require('./whatsapp');
 const core = require('./core');
+const pausaGeneral = require('./pausa-general');
 
 const MAX_INTENTOS = 3;
 const RETRY_BASE_MS = Number(process.env.RETRY_BASE_MS || 20000);
@@ -128,7 +129,7 @@ async function processTurn(waId) {
   if (!texto) return true;
   await esperarEscribiendo(waId, texto);
   // Última verificación: una persona pudo contestar durante la espera.
-  if (repo.isPaused(repo.getCurrentLead(waId))) {
+  if (pausaGeneral.pausado() || repo.isPaused(repo.getCurrentLead(waId))) {
     repo.markOutbound(outboundId, 'cancelado');
     return true;
   }
@@ -167,7 +168,7 @@ async function esperarSilencio(waId) {
 // "Escribiendo…" en el WhatsApp del cliente mientras se arma la respuesta.
 // Va sobre el último mensaje pendiente. Si falla no frena nada.
 function mostrarEscribiendo(waId) {
-  if (repo.isPaused(repo.getCurrentLead(waId))) return; // atiende una persona
+  if (pausaGeneral.pausado() || repo.isPaused(repo.getCurrentLead(waId))) return; // en pausa o atiende una persona
   const pendientes = repo.pendingInbound(waId);
   const ultimo = pendientes[pendientes.length - 1];
   if (!ultimo?.wa_message_id) return;
@@ -191,6 +192,14 @@ async function esperarEscribiendo(waId, texto) {
   if (falta > 0) await dormir(falta);
 }
 
+// Pausa general: los mensajes quedan en el historial, sin respuesta (ni ahora ni al reactivar).
+function callarPorPausa(waId) {
+  if (!pausaGeneral.pausado()) return false;
+  const ids = repo.pendingInbound(waId).map((m) => m.id);
+  if (ids.length) repo.commitTurn({ waId, leadId: repo.getCurrentLead(waId).id, inboundIds: ids, replyText: null });
+  return true;
+}
+
 function kick(waId) {
   if (enCurso.has(waId)) {
     enCurso.get(waId).again = true;
@@ -204,6 +213,8 @@ function kick(waId) {
         if (!repo.pendingInbound(waId).length) break;
         mostrarEscribiendo(waId);
         await esperarSilencio(waId);
+        // Va después de la espera: si el turno cerrara en el acto, el número quedaría trabado en enCurso.
+        if (callarPorPausa(waId)) break;
         // Se renueva: la espera para juntar mensajes consume parte de los 25 s.
         mostrarEscribiendo(waId);
         const cerrado = await processTurn(waId);

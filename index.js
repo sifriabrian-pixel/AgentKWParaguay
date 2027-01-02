@@ -1,10 +1,12 @@
 require('dotenv').config({ quiet: true });
 const http = require('http');
+const path = require('path');
 
 const db = require('./src/db');
 const whatsapp = require('./src/whatsapp');
 const webhook = require('./src/webhook');
 const agent = require('./src/agent');
+const pausaGeneral = require('./src/pausa-general');
 const panel = require('./src/panel');
 
 function readBody(req) {
@@ -79,6 +81,8 @@ function startServer() {
     // Sin DASHBOARD_PASSWORD ni ADMIN_PASSWORD no existe.
     if (await panel.handle(req, res, url)) return;
 
+    if (await pausaGeneral.manejar(req, res, url)) return;
+
     if (url.pathname === '/health' || url.pathname === '/') {
       res.writeHead(200, { 'Content-Type': 'text/plain' });
       res.end('ok');
@@ -97,7 +101,7 @@ function startServer() {
 if (require.main === module) {
   console.log(`[server] Node ${process.version} · better-sqlite3 ${require('better-sqlite3/package.json').version}`);
   checkEnv();
-  db.open();
+  pausaGeneral.iniciar({ carpeta: path.dirname(db.open().name) });
   require('./src/inventario').iniciar();
   agent.recover();
   const reintentarAvisos = () => agent.retryNotices().catch((e) => console.error('[derivacion] Error reintentando avisos:', e));
